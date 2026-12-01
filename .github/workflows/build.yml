@@ -24,59 +24,76 @@ jobs:
     env:
       VERSION: 0.1.${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - name: 1 Get EMPYREAN
+        uses: actions/checkout@v7
         with:
           path: app
 
-      - uses: actions/checkout@v4
+      - name: 2 Get fm1-base
+        uses: actions/checkout@v7
         with:
           repository: charlesvestal/fm1-base
           path: fm1-base
           submodules: recursive
 
-      - uses: astral-sh/setup-uv@v5
-
-      - uses: mymindstorm/setup-emsdk@v14
-
-      - name: The app into fm1-base, the toolchain (pinned and hash-checked by fm1-base)
+      - name: 3 Put the files in their folders
         working-directory: fm1-base
         run: |
-          rsync -a --exclude .git --exclude .github ../app/ empyrean/
-          # files uploaded flat (the web upload can't make folders): each into its folder
+          set -x
+          mkdir -p empyrean
+          cp -R ../app/. empyrean/
+          rm -rf empyrean/.git empyrean/.github empyrean/github
           cd empyrean
           mkdir -p dsp docs/img tests
-          for f in empyrean_dsp.c empyrean_dsp.h; do [ -f "$f" ] && mv "$f" dsp/; done
-          [ -f MANUAL.md ] && mv MANUAL.md docs/
-          [ -f screen.png ] && mv screen.png docs/img/
-          [ -f basic.txt ] && mv basic.txt tests/
-          cd ..
-          # your repository's address into fm1.toml (nothing to edit by hand)
+          for f in empyrean_dsp.c empyrean_dsp.h; do if [ -f "$f" ]; then mv "$f" dsp/; fi; done
+          if [ -f MANUAL.md ]; then mv MANUAL.md docs/; fi
+          if [ -f screen.png ]; then mv screen.png docs/img/; fi
+          if [ -f basic.txt ]; then mv basic.txt tests/; fi
           OWNER="${{ github.repository_owner }}"; REPO="${{ github.event.repository.name }}"
-          sed -i "s#OWNER/REPO#$OWNER/$REPO#; s#OWNER.github.io/REPO#$OWNER.github.io/$REPO#g" empyrean/fm1.toml
-          uv sync --frozen
-          tools/setup_toolchain.sh --only jieli,ac79-sdk,node,fm1-reader
+          sed -i "s#OWNER/REPO#$OWNER/$REPO#; s#OWNER.github.io/REPO#$OWNER.github.io/$REPO#g" fm1.toml
+          find . -type f | sort
+          cat fm1.toml
 
-      - name: Host simulator, its tests, and the screenshot the release needs
+      - name: 4 Python
+        uses: astral-sh/setup-uv@v10
+
+      - name: 5 Python packages
         working-directory: fm1-base
-        continue-on-error: true            # (a screenshot already comes with the source)
+        run: uv sync --frozen
+
+      - name: 6 JieLi toolchain and SDK files
+        working-directory: fm1-base
+        run: tools/setup_toolchain.sh --only jieli,ac79-sdk,node,fm1-reader
+
+      - name: 7 Build the firmware
+        working-directory: fm1-base
+        run: .venv/bin/python tools/build.py empyrean --release "$VERSION"
+
+      - name: 8 Keep the firmware file
+        uses: actions/upload-artifact@v4
+        with:
+          name: empyrean-${{ env.VERSION }}
+          path: fm1-base/empyrean/build/empyrean-${{ env.VERSION }}.fwsc
+
+      - name: 9 Emscripten (for the browser emulator the site needs)
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: 10 Screenshot in the simulator (optional)
+        working-directory: fm1-base
+        continue-on-error: true
         run: |
           .venv/bin/python tools/build.py empyrean --host
           empyrean/build/host/empyrean_host empyrean/tests/basic.txt empyrean/build/host
           cp empyrean/build/host/boot.png empyrean/docs/img/screen.png
 
-      - name: Firmware, browser emulator, site
+      - name: 11 Browser emulator and install page
         working-directory: fm1-base
         run: |
-          .venv/bin/python tools/build.py empyrean --release "$VERSION"
           .venv/bin/python tools/build.py empyrean --web --release "$VERSION"
           .venv/bin/python tools/make_site.py empyrean "empyrean/build/empyrean-$VERSION.fwsc" "$VERSION" empyrean/build/site
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: empyrean-${{ env.VERSION }}
-          path: fm1-base/empyrean/build/empyrean-${{ env.VERSION }}.fwsc
-
-      - uses: actions/upload-pages-artifact@v3
+      - name: 12 Hand the site to Pages
+        uses: actions/upload-pages-artifact@v3
         with:
           path: fm1-base/empyrean/build/site
 
