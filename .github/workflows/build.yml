@@ -25,12 +25,12 @@ jobs:
       VERSION: 0.1.${{ github.run_number }}
     steps:
       - name: 1 Get EMPYREAN
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, as fm1-base pins it
         with:
           path: app
 
       - name: 2 Get fm1-base
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, as fm1-base pins it
         with:
           repository: charlesvestal/fm1-base
           path: fm1-base
@@ -55,7 +55,7 @@ jobs:
           cat fm1.toml
 
       - name: 4 Python
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0, as fm1-base pins it
 
       - name: 5 Python packages
         working-directory: fm1-base
