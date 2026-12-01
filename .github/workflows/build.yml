@@ -83,9 +83,22 @@ jobs:
         working-directory: fm1-base
         run: uv sync --frozen
 
-      - name: 6 JieLi toolchain and SDK files
+      - name: 6a Toolchain cache (downloaded once, then kept)
+        uses: actions/cache@v4
+        with:
+          path: fm1-base/.toolchain
+          key: toolchain-${{ runner.os }}-${{ hashFiles('fm1-base/tools/toolchain.lock') }}
+
+      - name: 6 JieLi toolchain and SDK files, tried up to 5 times since the SDK server can time out
         working-directory: fm1-base
-        run: tools/setup_toolchain.sh --only jieli,ac79-sdk,node,fm1-reader
+        run: |
+          for i in 1 2 3 4 5; do
+            if tools/setup_toolchain.sh --only jieli,ac79-sdk,node,fm1-reader; then exit 0; fi
+            echo "attempt $i failed; waiting $((i * 20)) s"
+            rm -rf .toolchain/ac79-sdk
+            sleep $((i * 20))
+          done
+          exit 1
 
       - name: 7 Build the firmware
         working-directory: fm1-base
@@ -128,4 +141,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-        
