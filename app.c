@@ -621,7 +621,9 @@ static void draw_head(void)
         text_cat(t, WORLDS[w].mode);
         text_cat(t, "  ");
         text_cat(t, TEXTURE_NAME[WORLDS[w].texture]);
-        cv_text(8, 26, &FONT_XS, t, C_GRAY);
+        x = cv_text(8, 26, &FONT_XS, t, C_GRAY);
+        if (dsp_ctl.play)                    /* where the world's arc is */
+            cv_text(x + 8, 26, &FONT_XS, ARC_NAME[dsp_viz.arc_stage & 3u], dsp_viz.arc_stage == 2u ? C_WHITE : C_AMB);
         x = 232;
         if (dsp_ctl.freeze)
             x = cv_text(x - text_w(&FONT_XS, "FRZ"), 26, &FONT_XS, "FRZ", C_WHITE) - text_w(&FONT_XS, "FRZ") - 6;
@@ -656,7 +658,7 @@ static void draw_sky(void)
         for (i = 0; i < NSTARS; i++) {       /* stars */
             int32_t y = (int32_t)star_y[i] - y0;
             if (y >= 0 && y < 60) {
-                float b = 0.15f + 0.25f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) +
+                float b = (0.1f + 0.15f * dsp_viz.intensity) + 0.25f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) +
                                                                     (float)star_ph[i] * 0.01f));
                 cv_pset(star_x[i], y, grey(b * (0.4f + 0.6f * atm)));
             }
@@ -831,7 +833,8 @@ void app_frame(void)
     }
     k = (uint32_t)dsp_viz.key | (uint32_t)dsp_viz.degree << 4 | (uint32_t)dsp_viz.chord_q << 8 |
         (uint32_t)dsp_viz.world << 12 | (uint32_t)dsp_ctl.freeze << 16 | (uint32_t)set.bloom << 17 |
-        (uint32_t)set.lock << 18 | (now < ui.msg_until ? 1u << 19 : 0u);
+        (uint32_t)set.lock << 18 | (now < ui.msg_until ? 1u << 19 : 0u) | (uint32_t)(dsp_viz.arc_stage & 3u) << 20 |
+        (uint32_t)dsp_ctl.play << 22;
     if (k != last_head_key || (ui.msg_until && now >= ui.msg_until)) {
         if (ui.msg_until && now >= ui.msg_until)
             ui.msg_until = 0;
