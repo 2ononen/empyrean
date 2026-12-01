@@ -7,10 +7,11 @@
  *   SELECT          the knob page                                     K1..K4   the page's four parameters
  *   HOME  PERFORM   evolve, density, bright, space                    EDIT     VOICE   engine, tone, character, level
  *   ENV   ENVELOPE  attack, decay, sustain, release                   LFO      MOTION  drift, motion, rate, width
- *   FX    ECHOES / HALL (press again)                                 GLO      ATMOS   drone, texture, events, sub
+ *   FX    ECHOES / HALL / GRAIN (press again)                         GLO      ATMOS   drone, texture, events, sub
  *   ARP   BLOOM on / off: held keys seed a generative arpeggio (its page: rate, spread, gate, chance)
- *   PLAY  the atmosphere on / off (fades)    REC  FREEZE the reverb    SEL  scale LOCK on the keys
- *   SEQ   a new chord now; held 1 s: MUTATE the world's atmosphere    SAVE  save; held 1.5 s: the world's factory settings
+ *   PLAY  the atmosphere on / off (fades)    REC  FREEZE the reverb; held: CAPTURE the grains    SEL  scale LOCK
+ *   SEQ   a new chord now; held 1 s: MUTATE the world's atmosphere
+ *   SAVE  the FILTER dive (its page: cutoff, reso, glide, type); held 1.5 s: save; held on to 4 s: the factory settings
  *   OCT- / OCT+  the keys' octave
  * The keys: with LOCK on, the white keys walk the world's scale from its key, the black keys play the chord the
  * atmosphere is holding; LOCK off, chromatic. Velocity and pressure (lib/touch) shape every engine.
@@ -21,7 +22,7 @@
 #include "dsp/empyrean_dsp.h"
 
 #define SET_MAGIC 0x454D5031u            /* "EMP1" */
-#define SET_VERSION 1u
+#define SET_VERSION 4u               /* (2: the GRAIN page's knobs; 3: the FILTER page's; 4: thirteen worlds, 14 engines) */
 typedef struct {
     uint32_t magic;
     uint8_t version, world, lock, bloom;
@@ -33,19 +34,22 @@ static settings_t set;
 static uint8_t set_dirty;
 
 /* ------------------------------------------------------------------ pages --- */
-enum { PG_PERFORM, PG_VOICE, PG_ENV, PG_MOTION, PG_ECHOES, PG_HALL, PG_ATMOS, PG_BLOOM, NPAGES };
-static const char *const PAGE_NAME[NPAGES] = {"PERFORM", "VOICE", "ENVELOPE", "MOTION", "ECHOES", "HALL", "ATMOS", "BLOOM"};
+enum { PG_PERFORM, PG_VOICE, PG_ENV, PG_MOTION, PG_ECHOES, PG_HALL, PG_ATMOS, PG_BLOOM, PG_GRAIN, PG_FILTER, NPAGES };
+static const char *const PAGE_NAME[NPAGES] = {"PERFORM", "VOICE", "ENVELOPE", "MOTION", "ECHOES", "HALL", "ATMOS", "BLOOM",
+                                              "GRAIN", "FILTER"};
 static const char *const PARAM_NAME[NPARAM] = {
     "EVOLVE", "DENSITY", "BRIGHT", "SPACE", "ENGINE", "TONE", "CHAR", "LEVEL",
     "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "DRIFT", "MOTION", "RATE", "WIDTH",
     "SHIMMR", "DELAY", "TIME", "FEEDBK", "SIZE", "DAMP", "CHORUS", "TAPE",
-    "DRONE", "TEXTURE", "EVENTS", "SUB", "RATE", "SPREAD", "GATE", "CHANCE"};
-/* the button that opens each page (B_FX opens ECHOES, then HALL) */
-static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_FX, B_GLO, B_ARP};
+    "DRONE", "TEXTURE", "EVENTS", "SUB", "RATE", "SPREAD", "GATE", "CHANCE", "AMOUNT", "SIZE", "SPRAY", "PITCH",
+    "CUTOFF", "RESO", "GLIDE", "TYPE"};
+/* the button that opens each page (B_FX opens ECHOES, then HALL, then GRAIN) */
+static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_FX, B_GLO, B_ARP, B_FX, B_SAVE};
 /* the world's sky colour, and its palette (gfx.c: 0 green 1 amber 2 cyan 3 red 4 mono) */
 static const uint8_t SKY_RGB[NWORLDS][3] = {
     {90, 230, 200}, {120, 220, 150}, {255, 190, 110}, {200, 215, 235}, {90, 190, 255},
-    {255, 140, 60}, {190, 140, 255}, {80, 120, 255}, {255, 70, 60}};
+    {255, 140, 60}, {190, 140, 255}, {80, 120, 255}, {255, 70, 60}, {255, 175, 70}, {235, 110, 55}, {150, 230, 195},
+    {120, 150, 255}};
 
 static struct {
     uint8_t page;
@@ -54,7 +58,8 @@ static struct {
     uint32_t keys, btn;
     int8_t key_note[NKEYS];              /* what each held key plays (its note off and its MIDI) */
     uint8_t prs[NKEYS];
-    uint32_t seq_t, save_t;              /* SEQ / SAVE went down (0: not held, or the hold acted) */
+    uint32_t seq_t, save_t, rec_t;       /* SEQ / SAVE / REC went down (0: not held, or the hold acted) */
+    uint8_t save_stage;                  /* SAVE held: 1 saved at 1.5 s (4 s: the factory settings) */
     uint32_t turned_at[4];
     uint32_t last_turn[NE];
     uint8_t pending;                     /* a world asked for: its knobs go to the engine once it sounds */
@@ -143,6 +148,33 @@ static void value_text(uint32_t p, uint32_t v, char *b)
     case P_ASPREAD:
         int_text((int32_t)(x * 3.99f), b);
         text_cat(b, " OCT");
+        break;
+    case P_GSIZE:
+        secs_text(0.02f + 0.2f * x * x, b);
+        break;
+    case P_FCUT: {                       /* where the dive goes: Hz */
+        int32_t hz = (int32_t)fm_exp2f(5.9f + 7.65f * x);
+        if (hz >= 1000) {
+            int_text(hz / 1000, b);
+            text_cat(b, ".");
+            {
+                char t[4];
+                int_text(hz / 100 % 10, t);
+                text_cat(b, t);
+            }
+            text_cat(b, "K");
+        } else
+            int_text(hz, b);
+        break;
+    }
+    case P_FGLIDE:
+        secs_text(0.05f * fm_exp2f(x * 7.3f), b);
+        break;
+    case P_FTYPE:
+        text_cat(b, x < 0.1f ? "LP" : x < 0.42f ? "LP>BP" : x < 0.58f ? "BP" : x < 0.9f ? "BP>HP" : "HP");
+        break;
+    case P_GPITCH:                       /* what the grains may do, in turn as it rises */
+        text_cat(b, x <= 0.25f ? "UNISON" : x <= 0.5f ? "+DOWN" : x <= 0.75f ? "+UP" : "+REVERSE");
         break;
     default:
         int_text((int32_t)(x * 100.0f + 0.5f), b);
@@ -378,7 +410,8 @@ static void say_param(uint32_t p)
 static void mutate(void)                /* the world's atmosphere, nudged at random */
 {
     static const uint8_t WHICH[] = {P_EVOLVE, P_DENSITY, P_BRIGHT, P_DRIFT, P_MOTION, P_RATE, P_SHIMMER, P_DELAY,
-                                    P_TIME, P_SIZE, P_DAMP, P_DRONE, P_TEXTURE, P_EVENTS, P_SUB, P_TAPE};
+                                    P_TIME, P_SIZE, P_DAMP, P_DRONE, P_TEXTURE, P_EVENTS, P_SUB, P_TAPE, P_GSPRAY,
+                                    P_GPITCH};
     static uint32_t r = 0x2468ACE1u;
     uint32_t i;
     r ^= plat_ticks24();
@@ -456,7 +489,7 @@ static void input(void)
             page_go(PG_ATMOS);
             break;
         case B_FX:
-            page_go(ui.page == PG_ECHOES ? PG_HALL : PG_ECHOES);
+            page_go(ui.page == PG_ECHOES ? PG_HALL : ui.page == PG_HALL ? PG_GRAIN : PG_ECHOES);
             break;
         case B_ARP:
             set.bloom = (uint8_t)!set.bloom;
@@ -470,8 +503,11 @@ static void input(void)
             app_say("ATMOSPHERE", dsp_ctl.play ? "RISING" : "FADING");
             break;
         case B_REC:
-            dsp_ctl.freeze = (uint8_t)!dsp_ctl.freeze;
-            app_say("FREEZE", dsp_ctl.freeze ? "ON" : "OFF");
+            if (dsp_ctl.capture) {           /* CAPTURE on: a tap lets the tape go */
+                dsp_ctl.capture = 0;
+                app_say("CAPTURE", "OFF");
+            } else
+                ui.rec_t = now;              /* on release: FREEZE; held a second: CAPTURE */
             break;
         case B_SEL:
             set.lock = (uint8_t)!set.lock;
@@ -482,7 +518,8 @@ static void input(void)
             ui.seq_t = now;                  /* on release: a new chord; held: mutate */
             break;
         case B_SAVE:
-            ui.save_t = now;
+            ui.save_t = now;                 /* on release: the dive; held: save (1.5 s), factory (4 s) */
+            ui.save_stage = 0;
             break;
         case B_OCTDN:
         case B_OCTUP: {
@@ -514,15 +551,39 @@ static void input(void)
             app_say("NEW CHORD", "");
         }
     }
-    if (ui.save_t) {                         /* SAVE: tap save, hold the factory settings */
+    if (ui.rec_t) {                          /* REC: tap FREEZE the reverb, hold CAPTURE the grains' tape */
+        if (btn >> B_REC & 1u) {
+            if (now - ui.rec_t >= 800u) {
+                ui.rec_t = 0;
+                dsp_ctl.capture = 1;
+                if (set.p[set.world][P_GAMT] < 20u)
+                    param_set(P_GAMT, 64);   /* (captured, and something to hear it with) */
+                page_go(PG_GRAIN);
+                app_say("CAPTURE", "THE GRAINS HOLD IT");
+            }
+        } else {
+            ui.rec_t = 0;
+            dsp_ctl.freeze = (uint8_t)!dsp_ctl.freeze;
+            app_say("FREEZE", dsp_ctl.freeze ? "ON" : "OFF");
+        }
+    }
+    if (ui.save_t) {                         /* SAVE: tap the dive, hold save, hold on the factory settings */
         if (btn >> B_SAVE & 1u) {
-            if (now - ui.save_t >= 1500u) {
+            if (ui.save_stage == 0 && now - ui.save_t >= 1500u) {
+                ui.save_stage = 1;
+                save();
+            } else if (ui.save_stage == 1 && now - ui.save_t >= 4000u) {
+                ui.save_stage = 2;
                 ui.save_t = 0;
                 factory();
             }
         } else {
+            if (ui.save_stage == 0) {
+                dsp_ctl.filter = (uint8_t)!dsp_ctl.filter;
+                page_go(PG_FILTER);
+                app_say("FILTER", dsp_ctl.filter ? "DIVE" : "OPEN");
+            }
             ui.save_t = 0;
-            save();
         }
     }
     for (k = 0; k < NE; k++) {
@@ -554,13 +615,13 @@ static void input(void)
         uint32_t lit = 1u << PAGE_BTN[ui.page];
         if (dsp_ctl.play)
             lit |= LED_PLAY_GREEN;
-        if (dsp_ctl.freeze)
+        if (dsp_ctl.freeze || (dsp_ctl.capture && (now >> 8 & 1u)))   /* (capture: blinking) */
             lit |= 1u << B_REC;
         if (set.bloom)
             lit |= 1u << B_ARP;
         if (set.lock)
             lit |= 1u << B_SEL;
-        if (set_dirty)
+        if (dsp_ctl.filter)
             lit |= 1u << B_SAVE;
         lit |= btn;
         plat_lights(lit, keys, 0xFFFFFFFFu & ((1u << NB) - 1u), chord_keys(), 1);
@@ -618,15 +679,19 @@ static void draw_head(void)
         t[0] = 0;
         text_cat(t, NOTE_NAME[dsp_viz.key % 12u]);
         text_cat(t, " ");
-        text_cat(t, WORLDS[w].mode);
+        text_cat(t, dsp_viz.mode ? dsp_viz.mode : WORLDS[w].mode);
         text_cat(t, "  ");
-        text_cat(t, TEXTURE_NAME[WORLDS[w].texture]);
+        text_cat(t, TEXTURE_NAME[dsp_viz.texture % NTEXTURES]);
         x = cv_text(8, 26, &FONT_XS, t, C_GRAY);
         if (dsp_ctl.play)                    /* where the world's arc is */
             cv_text(x + 8, 26, &FONT_XS, ARC_NAME[dsp_viz.arc_stage & 3u], dsp_viz.arc_stage == 2u ? C_WHITE : C_AMB);
         x = 232;
         if (dsp_ctl.freeze)
             x = cv_text(x - text_w(&FONT_XS, "FRZ"), 26, &FONT_XS, "FRZ", C_WHITE) - text_w(&FONT_XS, "FRZ") - 6;
+        if (dsp_ctl.capture)
+            x = cv_text(x - text_w(&FONT_XS, "CAPT"), 26, &FONT_XS, "CAPT", C_WHITE) - text_w(&FONT_XS, "CAPT") - 6;
+        if (dsp_ctl.filter)
+            x = cv_text(x - text_w(&FONT_XS, "DIVE"), 26, &FONT_XS, "DIVE", C_WHITE) - text_w(&FONT_XS, "DIVE") - 6;
         if (set.bloom)
             x = cv_text(x - text_w(&FONT_XS, "BLOOM"), 26, &FONT_XS, "BLOOM", C_HI) - text_w(&FONT_XS, "BLOOM") - 6;
         if (set.lock)
@@ -834,7 +899,8 @@ void app_frame(void)
     k = (uint32_t)dsp_viz.key | (uint32_t)dsp_viz.degree << 4 | (uint32_t)dsp_viz.chord_q << 8 |
         (uint32_t)dsp_viz.world << 12 | (uint32_t)dsp_ctl.freeze << 16 | (uint32_t)set.bloom << 17 |
         (uint32_t)set.lock << 18 | (now < ui.msg_until ? 1u << 19 : 0u) | (uint32_t)(dsp_viz.arc_stage & 3u) << 20 |
-        (uint32_t)dsp_ctl.play << 22;
+        (uint32_t)dsp_ctl.play << 22 | (uint32_t)dsp_ctl.capture << 23 | (uint32_t)dsp_viz.texture << 24 |
+        (uint32_t)dsp_viz.variant << 28 | (uint32_t)dsp_ctl.filter << 29;
     if (k != last_head_key || (ui.msg_until && now >= ui.msg_until)) {
         if (ui.msg_until && now >= ui.msg_until)
             ui.msg_until = 0;
@@ -875,6 +941,10 @@ int app_expect(const char *what, int *got)
         *got = dsp_ctl.play;
     else if (!strcmp(what, "freeze"))
         *got = dsp_ctl.freeze;
+    else if (!strcmp(what, "capture"))
+        *got = dsp_ctl.capture;
+    else if (!strcmp(what, "filter"))
+        *got = dsp_ctl.filter;
     else if (!strcmp(what, "bloom"))
         *got = set.bloom;
     else if (!strcmp(what, "lock"))

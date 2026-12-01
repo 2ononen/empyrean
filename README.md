@@ -1,8 +1,8 @@
 # EMPYREAN — generative ambient worlds for the M-VAVE FM-1
 
-Alternative firmware for the M-VAVE FM-1. Nine ambient **worlds** play by themselves: evolving drones, a sub, a
+Alternative firmware for the M-VAVE FM-1. Thirteen ambient **worlds** play by themselves: evolving drones, a sub, a
 texture (wind, rain, embers, singing air, sea, deep rumble) and generative events (bells, plucks, swells,
-cinematic hits) in the world's mode. The keys play one of six engines over it, with velocity and pressure,
+cinematic hits) in the world's mode. The keys play one of fourteen engines over it (from pad, glass and choir to violin, sitar, saxophone, didgeridoo, singing bowl, handpan, shakuhachi and kalimba), with velocity and pressure,
 optionally locked to the world's scale and chord, or through the **BLOOM** generative arpeggiator. Everything
 runs through a chorus, a ping-pong tape delay and a shimmer FDN reverb with freeze.
 
@@ -48,10 +48,10 @@ stays dark, felucca-bsp's README covers the chip's update mode (`WL80UBOOT`) and
 
 ## Resources
 
-- RAM: the delay lines and the reverb take about 225 KB of the pool (the KS strings 28 KB, chorus 8 KB, tape delay
-  88 KB as 16-bit, reverb 81 KB, shimmer 16 KB, diffusers 4 KB); the screen canvas is cut to 240 x 80 (38 KB).
-  Bluetooth is off (`ble = false`) to leave that room. If the build reports the pool short, lower `DL_N` (the
-  delay's length) in `dsp/empyrean_dsp.c` first.
+- RAM: the delay lines and the reverb take about 231 KB of the pool (16 string lines 32 KB, the sitar's sympathetic
+  strings 6 KB, chorus 8 KB, tape delay 88 KB as 16-bit (the grains read it too), reverb 81 KB, shimmer 16 KB,
+  diffusers 4 KB); the screen canvas is cut to 240 x 80 (38 KB). Bluetooth is off (`ble = false`) to leave that
+  room. If the build reports the pool short, lower `DL_N` (the delay's length) in `dsp/empyrean_dsp.c` first.
 - CPU: one core, float. 8 key voices, 6 event voices, 4 drones, a sub, a texture and the effects. The app watches
   `plat_cpu_pct()` and, near the budget, lowers the key polyphony (to 3), then goes ECO (3 event voices, no chorus);
   the footer shows VOICES n and ECO when it does.

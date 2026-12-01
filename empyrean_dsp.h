@@ -19,13 +19,17 @@ enum {
     P_SIZE, P_DAMP, P_CHORUS, P_TAPE,            /* FX B   : reverb size / damping, chorus, wow    */
     P_DRONE, P_TEXTURE, P_EVENTS, P_SUB,         /* ATMOS  : the background's layers               */
     P_ARATE, P_ASPREAD, P_AGATE, P_ACHANCE,      /* BLOOM  : the generative arpeggio on held keys  */
+    P_GAMT, P_GSIZE, P_GSPRAY, P_GPITCH,         /* GRAIN  : a cloud of grains from the tape's memory */
+    P_FCUT, P_FRES, P_FGLIDE, P_FTYPE,           /* FILTER : the dive on SAVE, over the whole world */
     NPARAM
 };
 
-enum { ENG_PAD, ENG_GLASS, ENG_CHOIR, ENG_BOWED, ENG_PLUCK, ENG_TINES, NENGINES, ENG_BOOM = NENGINES, ENG_BRAAM };
+enum { ENG_PAD, ENG_GLASS, ENG_CHOIR, ENG_BOWED, ENG_PLUCK, ENG_TINES,
+       ENG_VIOLIN, ENG_SITAR, ENG_SAX, ENG_DIDGE, ENG_BOWL, ENG_HANDPAN, ENG_SHAKU, ENG_KALIMBA,
+       NENGINES, ENG_BOOM = NENGINES, ENG_BRAAM };
 enum { TX_WIND, TX_RAIN, TX_EMBER, TX_AIR, TX_SEA, TX_DEEP, NTEXTURES };
 
-#define NWORLDS 9
+#define NWORLDS 13
 
 typedef struct {
     const char *name;
@@ -61,6 +65,8 @@ typedef struct {
     volatile uint8_t reroll;     /* bumped by the UI: a new chord now (and maybe a new key) */
     volatile uint8_t voices;     /* the keys' polyphony (the CPU guard lowers it) */
     volatile uint8_t eco;        /* the CPU guard's last step: fewer event voices, no chorus */
+    volatile uint8_t capture;    /* the grains' memory stops taking new sound: they re-sing what it holds */
+    volatile uint8_t filter;     /* the dive: the master filter glides in (1) or back open (0) */
 } dsp_ctl_t;
 extern dsp_ctl_t dsp_ctl;
 
@@ -68,6 +74,9 @@ extern dsp_ctl_t dsp_ctl;
 #define VIZ_EV 8
 typedef struct {
     uint8_t world;               /* the world sounding now */
+    uint8_t texture;             /* its texture now (a world has two) */
+    uint8_t variant;             /* 0 its own mode and texture, 1 its other ones */
+    const char *mode;            /* the mode's name now */
     uint8_t key;                 /* key pitch class 0..11 */
     uint8_t degree;              /* the chord's root degree */
     uint8_t chord_q;             /* 0 major 1 minor 2 dim 3 aug 4 sus (3rd above the root) */
@@ -79,6 +88,7 @@ typedef struct {
     float gr;                    /* the limiter's gain, 1 = none */
     float swell;                 /* 0..1 the cinematic swell */
     float rev_energy;
+    float dive;                  /* 0..1 how far the filter has dived */
     uint8_t arc_stage;           /* the world's arc: 0 CALM 1 RISING 2 PEAK 3 FADING */
     float intensity;             /* 0..1 along the arc */
     uint32_t ev_count;           /* events started */

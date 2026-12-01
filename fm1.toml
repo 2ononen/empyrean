@@ -15,5 +15,5 @@ install = "https://OWNER.github.io/REPO/install/"         # filled in by the Git
 screenshot = "docs/img/screen.png"                        # the workflow makes it in the simulator
 credits = "Built on fm1-base and felucca-bsp."
 author = "Axo"
-description = "A generative ambient instrument: nine worlds of evolving drones, textures and events, six playable engines on the keys, a bloom arpeggiator, shimmer reverb and tape delay."
+description = "A generative ambient instrument: thirteen cinematic worlds of evolving drones, textures, themes and events, fourteen playable engines (violin, sitar, sax, didgeridoo, singing bowl, handpan, shakuhachi, kalimba and more), grains, a bloom arpeggiator, shimmer reverb, tape delay and a filter dive."
 tags = ["synth", "ambient", "generative"]

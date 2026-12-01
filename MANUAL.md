@@ -5,7 +5,7 @@ by itself. You play over it on the keys, shape it with the knobs, and move betwe
 
 ## The worlds
 
-Each world has its own mode, key, drone colour, texture, event instrument, and its own saved set of all 32 knobs
+Thirteen worlds. Each has its own mode, key, drone colour, texture, event instrument, and its own saved set of all 40 knobs
 (including which engine is on the keys).
 
 | World | Mode | Texture | Events | Keys | Character |
@@ -19,6 +19,10 @@ Each world has its own mode, key, drone colour, texture, event instrument, and i
 | NEBULA | E Lydian augmented | singing air | high glass | GLASS | clustered, drifting, all shimmer |
 | ABYSS | C Phrygian | sea | low tines | BOWED | deep, dark, distant hits |
 | VOID | B Phrygian dominant | deep rumble | bowed swells | BOWED | dread clusters, cinematic hits |
+| RAGA | D Kafi | singing air | sitar | SITAR | a tanpura always turning (Pa, Sa, Sa, Sa), the harmony at home, the sitar's alap |
+| OCHRE | E minor pentatonic | wind | kalimba | DIDGE | red desert: low drones, the didgeridoo's pulse as the arc rises |
+| LOTUS | A In scale | singing air | singing bowls | SHAKU | a temple garden: bowls, a handpan's pulse, the shakuhachi's theme |
+| NOCTURNE | F Dorian | rain | piano tines | SAX | a city at night: the violin's theme, a saxophone on the keys |
 
 What the atmosphere does: a chord progression walks the world's mode (each world weights the chords it favours),
 four drone voices glide to the new chord by voice-leading, a sine sub follows the root, and sometimes a swell opens
@@ -43,6 +47,31 @@ Each world plays as a film cue by itself; the keys are an extra on top.
 - **At the peak.** The dark worlds (ABYSS, VOID, and sometimes TUNDRA, CATHEDRAL, EMBER) hit it with a braam;
   the others bring in the theme.
 - **Movement.** The drones drift slowly across the stereo field (WIDTH sets how far).
+- **Variations.** Each world has a second mode and texture (AURORA: Ionian and sea, VOID: Locrian and wind, RAGA: Bhairavi and embers ...).
+  Some arcs begin in them: the new mode arrives on the next chord, the texture crossfades. The header shows the
+  mode and texture sounding now.
+
+## Changing world
+
+Turning PRESET morphs: the atmosphere dips to about half (never to silence), the drones glide from where they are
+into the new world's chord, the texture crossfades, and the new world takes up its arc about where the old one was.
+The reverb's tail carries the old world under the new one.
+
+## Grains
+
+A cloud of eight grains reads the tape delay's memory (its last half second, both sides). With GRAIN's AMOUNT up,
+the whole atmosphere goes onto the tape too, so the grains re-sing the world, not only what you play. The tape's
+own echoes come back only as far as DELAY sends them.
+
+- **AMOUNT**: how loud the cloud is (it also goes into the reverb).
+- **SIZE**: each grain's length, 20 to 220 ms.
+- **SPRAY**: how many overlap and how far back in the tape they reach.
+- **PITCH**: what the grains may do, each step adding to the last: UNISON, +DOWN (an octave down), +UP (an octave
+  up), +REVERSE.
+
+**CAPTURE**: hold REC a second. The tape stops taking new sound and the grains keep re-singing what it holds
+(REC blinks, the header shows CAPT). Tap REC to let it go. A short tap of REC is still FREEZE for the reverb, and
+the two together hold everything.
 
 When you play, the atmosphere steps back a few dB to make room for the keys, and comes back over a second or two
 when you stop. The keys have their own limiter, so a hard chord doesn't pump the background. Every world plays
@@ -53,25 +82,26 @@ at the same loudness.
 | Control | Does |
 | --- | --- |
 | PRESET | the world. The old one fades out (about a second), the new one fades in; the reverb's tail carries over |
-| ALGO | the engine on the keys: PAD, GLASS, CHOIR, BOWED, PLUCK, TINES |
+| ALGO | the engine on the keys: PAD, GLASS, CHOIR, BOWED, PLUCK, TINES, VIOLIN, SITAR, SAX, DIDGE, BOWL, HANDPAN, SHAKU, KALIMBA |
 | SELECT | the knob page, in turn |
 | K1..K4 | the page's four knobs (turned fast: bigger steps) |
 | HOME | page PERFORM |
 | EDIT | page VOICE |
 | ENV | page ENVELOPE |
 | LFO | page MOTION |
-| FX | page ECHOES; press again for HALL |
+| FX | page ECHOES; press again for HALL, again for GRAIN |
 | GLO | page ATMOS |
 | ARP | BLOOM on / off, and its page |
 | PLAY | the atmosphere on / off (it fades; the keys still play). Green while on |
-| REC | FREEZE: the reverb holds what is in it, forever, and takes nothing new. Play over a frozen cloud |
+| REC | tap: FREEZE, the reverb holds what is in it, forever, and takes nothing new. Hold a second: CAPTURE, the grains' tape holds what it has (tap again to let go) |
 | SEL | scale LOCK on / off |
 | SEQ | a new chord now (sometimes a new key). Held a second: MUTATE, the world's atmosphere knobs nudged at random |
-| SAVE | saves every world's knobs, the world, the octave, LOCK and BLOOM. Held 1.5 s: this world back to its factory knobs |
+| SAVE | tap: the FILTER dive (the whole world glides into the filter; tap again and it glides open), and its page. Hold 1.5 s: save every world's knobs, the world, the octave, LOCK and BLOOM. Hold on to 4 s: this world back to its factory knobs |
 | OCT- / OCT+ | the keys' octave, -2 .. +2 |
 | MASTER | volume |
 
-SAVE is lit while something has changed since the last save.
+SAVE is lit while the filter has dived. (Saving is held, not tapped: each save to the FM-1's flash silences the sound
+for a few milliseconds, so it never happens by itself.)
 
 ## The keys
 
@@ -97,6 +127,14 @@ CC 120 / 123 release everything.
 | BOWED | saws with vibrato, a body resonance | brightness | bow noise |
 | PLUCK | a Karplus-Strong string | brightness of the pluck and the string | how long it rings (0.6 to 14 s) |
 | TINES | an electric-piano FM tine | the bark | the high tine |
+| VIOLIN | a bowed string: the bow's rasp at each slip, the bridge's ring, a vibrato that arrives late; pressure is bow pressure | brightness | bow noise |
+| SITAR | a plucked string on a jawari bridge (it buzzes while loud) with three sympathetic strings tuned to the chord | brightness | the buzz |
+| SAX | a reed and a cone: brighter as the breath grows, breath at the start; pressure growls | brightness | breath |
+| DIDGE | a didgeridoo, always in its own low register (50 .. 100 Hz) whatever key: lips' buzz, a moving mouth, breath | the mouth's colour | how fast the mouth moves |
+| BOWL | a singing bowl: partials in beating pairs, ringing up to ~20 s | the upper partials | how long it rings |
+| HANDPAN | soft tuned steel: fundamental, octave, fifth, a shimmering twin | the upper partials | how long it rings |
+| SHAKU | a shakuhachi: breath, a chiff, a bend up into each note; pressure: more air and vibrato | the 2nd harmonic | breath |
+| KALIMBA | a thumb piano: a bright, quick tine over a warm note | the tine | how long it rings |
 
 ## The pages
 
@@ -110,6 +148,8 @@ CC 120 / 123 release everything.
 | HALL | SIZE: the reverb's decay, 1.5 .. 45 s | DAMP | CHORUS on the keys | TAPE: wow and flutter, darker repeats |
 | ATMOS | DRONE | TEXTURE | EVENTS | SUB |
 | BLOOM | RATE: 1.2 s .. 80 ms a step, never quite on a grid | SPREAD: 0 .. 3 octaves | GATE: short to long overlapping | CHANCE: rests |
+| GRAIN | AMOUNT | SIZE: 20 .. 220 ms | SPRAY: overlap and reach | PITCH: UNISON, +DOWN, +UP, +REVERSE |
+| FILTER | CUTOFF: where the dive goes, 60 Hz .. 12 kHz | RESO | GLIDE: how long the dive takes, 50 ms .. 8 s | TYPE: LP, LP>BP, BP, BP>HP, HP |
 
 ## BLOOM
 
@@ -121,7 +161,7 @@ SIZE this builds clouds.
 ## The screen
 
 The top line shows the world and the chord as a numeral (i, IV, ii o ...), then the key, mode, texture and where
-the arc is (CALM, RISING, PEAK, FADING), and LOCK / BLOOM / FRZ. The sky shows the four drones as ribbons at their pitch, as bright as they breathe; events
+the arc is (CALM, RISING, PEAK, FADING), and LOCK / BLOOM / FRZ / CAPT / DIVE. The sky shows the four drones as ribbons at their pitch, as bright as they breathe; events
 rise as sparks where they were panned; the keys' voices stand as columns of light. A hairline at the sky's foot
 is the output level (white when the limiter works). The bottom is the page: four knobs with their values in
 real units, then the volume, the CPU load, and ATMOSPHERE.
