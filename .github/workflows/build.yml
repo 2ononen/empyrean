@@ -1,0 +1,91 @@
+# EMPYREAN: build the firmware and publish its install page (GitHub Pages) on every push to main.
+# The page: https://OWNER.github.io/REPO/install/  (Chrome or Edge, the FM-1 on USB, press Install)
+# Settings > Pages > Source: "GitHub Actions" once, before the first run.
+name: build and publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - uses: actions/checkout@v4
+        with:
+          repository: charlesvestal/fm1-base
+          path: fm1-base
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@v5
+
+      - uses: mymindstorm/setup-emsdk@v14
+
+      - name: The app into fm1-base, the toolchain (pinned and hash-checked by fm1-base)
+        working-directory: fm1-base
+        run: |
+          rsync -a --exclude .git --exclude .github ../app/ empyrean/
+          # files uploaded flat (the web upload can't make folders): each into its folder
+          cd empyrean
+          mkdir -p dsp docs/img tests
+          for f in empyrean_dsp.c empyrean_dsp.h; do [ -f "$f" ] && mv "$f" dsp/; done
+          [ -f MANUAL.md ] && mv MANUAL.md docs/
+          [ -f screen.png ] && mv screen.png docs/img/
+          [ -f basic.txt ] && mv basic.txt tests/
+          cd ..
+          # your repository's address into fm1.toml (nothing to edit by hand)
+          OWNER="${{ github.repository_owner }}"; REPO="${{ github.event.repository.name }}"
+          sed -i "s#OWNER/REPO#$OWNER/$REPO#; s#OWNER.github.io/REPO#$OWNER.github.io/$REPO#g" empyrean/fm1.toml
+          uv sync --frozen
+          tools/setup_toolchain.sh --only jieli,ac79-sdk,node,fm1-reader
+
+      - name: Host simulator, its tests, and the screenshot the release needs
+        working-directory: fm1-base
+        continue-on-error: true            # (a screenshot already comes with the source)
+        run: |
+          .venv/bin/python tools/build.py empyrean --host
+          empyrean/build/host/empyrean_host empyrean/tests/basic.txt empyrean/build/host
+          cp empyrean/build/host/boot.png empyrean/docs/img/screen.png
+
+      - name: Firmware, browser emulator, site
+        working-directory: fm1-base
+        run: |
+          .venv/bin/python tools/build.py empyrean --release "$VERSION"
+          .venv/bin/python tools/build.py empyrean --web --release "$VERSION"
+          .venv/bin/python tools/make_site.py empyrean "empyrean/build/empyrean-$VERSION.fwsc" "$VERSION" empyrean/build/site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: empyrean-${{ env.VERSION }}
+          path: fm1-base/empyrean/build/empyrean-${{ env.VERSION }}.fwsc
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: fm1-base/empyrean/build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
