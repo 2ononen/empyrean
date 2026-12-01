@@ -1,0 +1,893 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Axo */
+/* EMPYREAN — generative ambient worlds for the M-VAVE FM-1 (an fm1-base app)
+ *
+ * The panel:
+ *   PRESET          the world (nine; each keeps its own knobs)        ALGO     the engine on the keys
+ *   SELECT          the knob page                                     K1..K4   the page's four parameters
+ *   HOME  PERFORM   evolve, density, bright, space                    EDIT     VOICE   engine, tone, character, level
+ *   ENV   ENVELOPE  attack, decay, sustain, release                   LFO      MOTION  drift, motion, rate, width
+ *   FX    ECHOES / HALL (press again)                                 GLO      ATMOS   drone, texture, events, sub
+ *   ARP   BLOOM on / off: held keys seed a generative arpeggio (its page: rate, spread, gate, chance)
+ *   PLAY  the atmosphere on / off (fades)    REC  FREEZE the reverb    SEL  scale LOCK on the keys
+ *   SEQ   a new chord now; held 1 s: MUTATE the world's atmosphere    SAVE  save; held 1.5 s: the world's factory settings
+ *   OCT- / OCT+  the keys' octave
+ * The keys: with LOCK on, the white keys walk the world's scale from its key, the black keys play the chord the
+ * atmosphere is holding; LOCK off, chromatic. Velocity and pressure (lib/touch) shape every engine.
+ *
+ * Part of the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c and announce.c are in scope.
+ * The sound engine is dsp/empyrean_dsp.c, its own unit at -O2. */
+#include "fastmath.h"
+#include "dsp/empyrean_dsp.h"
+
+#define SET_MAGIC 0x454D5031u            /* "EMP1" */
+#define SET_VERSION 1u
+typedef struct {
+    uint32_t magic;
+    uint8_t version, world, lock, bloom;
+    int8_t octave;
+    uint8_t rsv[3];
+    uint8_t p[NWORLDS][NPARAM];
+} settings_t;
+static settings_t set;
+static uint8_t set_dirty;
+
+/* ------------------------------------------------------------------ pages --- */
+enum { PG_PERFORM, PG_VOICE, PG_ENV, PG_MOTION, PG_ECHOES, PG_HALL, PG_ATMOS, PG_BLOOM, NPAGES };
+static const char *const PAGE_NAME[NPAGES] = {"PERFORM", "VOICE", "ENVELOPE", "MOTION", "ECHOES", "HALL", "ATMOS", "BLOOM"};
+static const char *const PARAM_NAME[NPARAM] = {
+    "EVOLVE", "DENSITY", "BRIGHT", "SPACE", "ENGINE", "TONE", "CHAR", "LEVEL",
+    "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "DRIFT", "MOTION", "RATE", "WIDTH",
+    "SHIMMR", "DELAY", "TIME", "FEEDBK", "SIZE", "DAMP", "CHORUS", "TAPE",
+    "DRONE", "TEXTURE", "EVENTS", "SUB", "RATE", "SPREAD", "GATE", "CHANCE"};
+/* the button that opens each page (B_FX opens ECHOES, then HALL) */
+static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_FX, B_GLO, B_ARP};
+/* the world's sky colour, and its palette (gfx.c: 0 green 1 amber 2 cyan 3 red 4 mono) */
+static const uint8_t SKY_RGB[NWORLDS][3] = {
+    {90, 230, 200}, {120, 220, 150}, {255, 190, 110}, {200, 215, 235}, {90, 190, 255},
+    {255, 140, 60}, {190, 140, 255}, {80, 120, 255}, {255, 70, 60}};
+
+static struct {
+    uint8_t page;
+    char msg[2][24];
+    uint32_t msg_until;
+    uint32_t keys, btn;
+    int8_t key_note[NKEYS];              /* what each held key plays (its note off and its MIDI) */
+    uint8_t prs[NKEYS];
+    uint32_t seq_t, save_t;              /* SEQ / SAVE went down (0: not held, or the hold acted) */
+    uint32_t turned_at[4];
+    uint32_t last_turn[NE];
+    uint8_t pending;                     /* a world asked for: its knobs go to the engine once it sounds */
+    uint8_t redraw_head, redraw_page;
+    uint32_t ev_seen[VIZ_EV], ev_at[VIZ_EV];
+    uint32_t cpu_t;
+    uint32_t frame;
+} ui;
+
+static void text_cat(char *d, const char *s)
+{
+    while (*d)
+        d++;
+    while (*s)
+        *d++ = *s++;
+    *d = 0;
+}
+
+static void int_text(int32_t v, char *b)
+{
+    char t[12];
+    int n = 0;
+    uint32_t u = (uint32_t)(v < 0 ? -v : v);
+    do
+        t[n++] = (char)('0' + u % 10u);
+    while ((u /= 10u) && n < 11);
+    if (v < 0)
+        *b++ = '-';
+    while (n)
+        *b++ = t[--n];
+    *b = 0;
+}
+
+static void secs_text(float s, char *b)  /* 12MS, 1.4S, 24S */
+{
+    b[0] = 0;
+    if (s < 1.0f) {
+        int_text((int32_t)(s * 1000.0f + 0.5f), b);
+        text_cat(b, "MS");
+    } else if (s < 10.0f) {
+        int32_t d = (int32_t)(s * 10.0f + 0.5f);
+        int_text(d / 10, b);
+        text_cat(b, ".");
+        {
+            char t[4];
+            int_text(d % 10, t);
+            text_cat(b, t);
+        }
+        text_cat(b, "S");
+    } else {
+        int_text((int32_t)(s + 0.5f), b);
+        text_cat(b, "S");
+    }
+}
+
+/* a parameter's value as the screen shows it: units where they mean something */
+static void value_text(uint32_t p, uint32_t v, char *b)
+{
+    float x = (float)v * (1.0f / 127.0f);
+    b[0] = 0;
+    switch (p) {
+    case P_ENGINE:
+        text_cat(b, ENGINE_NAME[v % NENGINES]);
+        break;
+    case P_EVOLVE:
+        secs_text(48.0f * fm_exp2f(-3.6f * x), b);
+        break;
+    case P_ATTACK:
+        secs_text(0.002f * fm_exp2f(x * 12.0f), b);
+        break;
+    case P_DECAY:
+        secs_text(0.02f * fm_exp2f(x * 9.2f), b);
+        break;
+    case P_RELEASE:
+        secs_text(0.02f * fm_exp2f(x * 9.6f), b);
+        break;
+    case P_TIME:
+        secs_text(0.06f + 0.42f * x, b);
+        break;
+    case P_SIZE:
+        secs_text(1.5f * fm_exp2f(x * 4.9f), b);
+        break;
+    case P_ARATE:
+        secs_text(1.2f * fm_exp2f(-3.9f * x), b);
+        break;
+    case P_ASPREAD:
+        int_text((int32_t)(x * 3.99f), b);
+        text_cat(b, " OCT");
+        break;
+    default:
+        int_text((int32_t)(x * 100.0f + 0.5f), b);
+        break;
+    }
+}
+
+/* ------------------------------------------------------------- the engine --- */
+static void params_to_dsp(uint32_t w)
+{
+    uint32_t i;
+    for (i = 0; i < NPARAM; i++)
+        dsp_param[i] = set.p[w][i];
+}
+
+static void settings_defaults(void)
+{
+    uint32_t w, i;
+    set.magic = SET_MAGIC;
+    set.version = SET_VERSION;
+    set.world = 0;
+    set.lock = 1;
+    set.bloom = 0;
+    set.octave = 0;
+    for (w = 0; w < NWORLDS; w++)
+        for (i = 0; i < NPARAM; i++)
+            set.p[w][i] = WORLDS[w].def[i];
+}
+
+static void settings_load(void)
+{
+    uint32_t w, i;
+    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC ||
+        set.version != SET_VERSION || set.world >= NWORLDS || set.octave < -2 || set.octave > 2 || set.lock > 1u ||
+        set.bloom > 1u) {
+        settings_defaults();
+        return;
+    }
+    for (w = 0; w < NWORLDS; w++)            /* (a damaged value: back in range) */
+        for (i = 0; i < NPARAM; i++)
+            if (set.p[w][i] > (i == P_ENGINE ? NENGINES - 1u : 127u))
+                set.p[w][i] = WORLDS[w].def[i];
+}
+
+void app_init(void)
+{
+    uint32_t seed;
+    settings_load();
+    params_to_dsp(set.world);
+    dsp_ctl.world = set.world;
+    dsp_ctl.play = 1;                        /* the atmosphere starts at once */
+    dsp_ctl.freeze = 0;
+    dsp_ctl.bloom = set.bloom;
+    dsp_ctl.voices = 8;
+    seed = plat_ticks24() ^ ((uint32_t)plat_dev_id() * 2654435761u) ^ 0x5EEDu;
+    dsp_init(seed ? seed : 1u);
+}
+
+/* MIDI in (USB, TRS): notes play the keys' engine as they come (chromatic); CC 1 the tone, CC 74 bright, 123 all off */
+static void midi_in(void)
+{
+    uint32_t pkt;
+    int port;
+    while (plat_midi_in(&pkt, &port)) {
+        uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
+        switch (st & 0xF0u) {
+        case 0x90u:
+            if (d2)
+                dsp_note_on(200 + (int32_t)d1, (int32_t)d1, d2);
+            else                             /* (a note on at 0 is a note off) */
+                dsp_note_off(200 + (int32_t)d1);
+            break;
+        case 0x80u:
+            dsp_note_off(200 + (int32_t)d1);
+            break;
+        case 0xA0u:
+            dsp_pressure(200 + (int32_t)d1, d2);
+            break;
+        case 0xB0u:
+            if (d1 == 1u)
+                dsp_param[P_TONE] = (uint8_t)d2;
+            else if (d1 == 74u)
+                dsp_param[P_BRIGHT] = (uint8_t)d2;
+            else if (d1 == 123u || d1 == 120u)
+                dsp_all_off();
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    midi_in();
+    dsp_render(lr, n, master_q12);
+}
+
+void app_panic(void) { dsp_panic(); }
+
+/* --------------------------------------------------------------- the keys --- */
+static const uint8_t WHITE_KEYS[16] = PLAT_WHITE_KEYS, BLACK_KEYS[11] = PLAT_BLACK_KEYS;
+static int key_white_index(uint32_t k)
+{
+    uint32_t i;
+    for (i = 0; i < 16u; i++)
+        if (WHITE_KEYS[i] == k)
+            return (int)i;
+    return -1;
+}
+static int key_black_index(uint32_t k)
+{
+    uint32_t i;
+    for (i = 0; i < 11u; i++)
+        if (BLACK_KEYS[i] == k)
+            return (int)i;
+    return -1;
+}
+
+/* the note key k plays now */
+static int32_t key_note(uint32_t k)
+{
+    int32_t n;
+    if (!set.lock)
+        return 53 + (int32_t)k + 12 * set.octave;
+    {
+        int wi = key_white_index(k), bi;
+        if (wi >= 0)
+            n = dsp_scale_note(wi);
+        else {                               /* a black key: the chord's tones, upward, from the keys' register */
+            int32_t root = dsp_viz.scale_root;
+            bi = key_black_index(k);
+            n = dsp_viz.chord[bi % 4];
+            while (n < root)
+                n += 12;
+            while (n >= root + 12)
+                n -= 12;
+            n += 12 * (bi / 4);
+            if (bi % 4 && n < dsp_viz.chord[0])
+                n += 12;
+        }
+    }
+    n += 12 * set.octave;
+    return clamp(n, 12, 115);
+}
+
+static uint32_t chord_keys(void)        /* LOCK: the keys that play a tone of the chord now (shown dimly) */
+{
+    uint32_t k, m = 0;
+    if (!set.lock)
+        return 0;
+    for (k = 0; k < NKEYS; k++) {
+        int32_t n = key_note(k), j;
+        for (j = 0; j < 4; j++)
+            if ((n - dsp_viz.chord[j] + 1200) % 12 == 0)
+                m |= 1u << k;
+    }
+    return m;
+}
+
+/* ----------------------------------------------------------------- the UI --- */
+void app_say(const char *a, const char *b)
+{
+    uint32_t i;
+    char t[48];
+    for (i = 0; i < 23u && a && a[i]; i++)
+        ui.msg[0][i] = a[i];
+    ui.msg[0][i] = 0;
+    for (i = 0; i < 23u && b && b[i]; i++)
+        ui.msg[1][i] = b[i];
+    ui.msg[1][i] = 0;
+    ui.msg_until = plat_ms() + 1400u;
+    ui.redraw_head = 1;
+    if (ann_on()) {
+        t[0] = 0;
+        text_cat(t, ui.msg[0]);
+        if (ui.msg[1][0]) {
+            text_cat(t, " ");
+            text_cat(t, ui.msg[1]);
+        }
+        ann_say(t, 0, ANN_NOW);
+    }
+}
+
+static void world_select(int32_t w)
+{
+    w = ((w % NWORLDS) + NWORLDS) % NWORLDS;
+    if ((uint32_t)w == set.world)
+        return;
+    set.world = (uint8_t)w;
+    set_dirty = 1;
+    dsp_ctl.world = (uint8_t)w;
+    ui.pending = 1;                          /* its knobs reach the engine once the old world has faded */
+    palette_set(WORLDS[w].hue);
+    app_say(WORLDS[w].name, WORLDS[w].mode);
+    ui.redraw_page = 1;
+}
+
+static void param_set(uint32_t p, int32_t v)
+{
+    int32_t hi = p == P_ENGINE ? NENGINES - 1 : 127;
+    v = clamp(v, 0, hi);
+    if (set.p[set.world][p] == (uint8_t)v)
+        return;
+    set.p[set.world][p] = (uint8_t)v;
+    if (!ui.pending)
+        dsp_param[p] = (uint8_t)v;
+    set_dirty = 1;
+    ui.redraw_page = 1;
+}
+
+static void page_go(uint32_t pg)
+{
+    ui.page = (uint8_t)(pg % NPAGES);
+    ui.redraw_page = 1;
+    if (ann_on())
+        ann_say(PAGE_NAME[ui.page], 0, ANN_NOW);
+}
+
+static void say_param(uint32_t p)
+{
+    char t[16];
+    value_text(p, set.p[set.world][p], t);
+    if (ann_on()) {
+        char s[40] = "";
+        text_cat(s, PARAM_NAME[p]);
+        text_cat(s, " ");
+        text_cat(s, t);
+        ann_say(s, 0, ANN_NOW);
+    }
+}
+
+static void mutate(void)                /* the world's atmosphere, nudged at random */
+{
+    static const uint8_t WHICH[] = {P_EVOLVE, P_DENSITY, P_BRIGHT, P_DRIFT, P_MOTION, P_RATE, P_SHIMMER, P_DELAY,
+                                    P_TIME, P_SIZE, P_DAMP, P_DRONE, P_TEXTURE, P_EVENTS, P_SUB, P_TAPE};
+    static uint32_t r = 0x2468ACE1u;
+    uint32_t i;
+    r ^= plat_ticks24();
+    for (i = 0; i < sizeof WHICH; i++) {
+        int32_t d;
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        d = (int32_t)(r % 41u) - 20;
+        param_set(WHICH[i], (int32_t)set.p[set.world][WHICH[i]] + d);
+    }
+    dsp_ctl.reroll++;
+    app_say("MUTATED", WORLDS[set.world].name);
+}
+
+static void save(void)
+{
+    if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+        set_dirty = 0;
+        app_say("SAVED", "");
+    } else
+        app_say("SAVE", "FAILED");
+}
+
+static void factory(void)
+{
+    uint32_t i;
+    for (i = 0; i < NPARAM; i++)
+        param_set(i, WORLDS[set.world].def[i]);
+    app_say("FACTORY", WORLDS[set.world].name);
+}
+
+static void input(void)
+{
+    uint32_t keys, btn = plat_buttons(), k, now = plat_ms();
+    int32_t e;
+    touch_poll();
+    keys = touch_keys();
+    for (k = 0; k < NKEYS; k++) {
+        uint32_t bit = 1u << k;
+        if ((keys & bit) && !(ui.keys & bit)) {
+            uint32_t v = touch_vel(k);
+            int32_t n = key_note(k);
+            ui.key_note[k] = (int8_t)n;
+            ui.prs[k] = 0;
+            dsp_note_on((int32_t)k, n, v ? v : 100u);
+            plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)n << 16 | (v ? v : 100u) << 24, TO_USB);
+        } else if (!(keys & bit) && (ui.keys & bit)) {
+            dsp_note_off((int32_t)k);
+            plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)ui.key_note[k] << 16, TO_USB);
+        } else if ((keys & bit) && touch_pressure(k) != ui.prs[k]) {
+            ui.prs[k] = touch_pressure(k);
+            dsp_pressure((int32_t)k, ui.prs[k]);
+            plat_midi_send(0x0Au | 0xA0u << 8 | (uint32_t)ui.key_note[k] << 16 | (uint32_t)ui.prs[k] << 24, TO_USB);
+        }
+    }
+    for (k = 0; k < NB; k++) {
+        uint32_t bit = 1u << k;
+        if (!(btn & bit) || (ui.btn & bit))
+            continue;
+        switch (k) {
+        case B_HOME:
+            page_go(PG_PERFORM);
+            break;
+        case B_EDIT:
+            page_go(PG_VOICE);
+            break;
+        case B_ENV:
+            page_go(PG_ENV);
+            break;
+        case B_LFO:
+            page_go(PG_MOTION);
+            break;
+        case B_GLO:
+            page_go(PG_ATMOS);
+            break;
+        case B_FX:
+            page_go(ui.page == PG_ECHOES ? PG_HALL : PG_ECHOES);
+            break;
+        case B_ARP:
+            set.bloom = (uint8_t)!set.bloom;
+            dsp_ctl.bloom = set.bloom;
+            set_dirty = 1;
+            page_go(PG_BLOOM);
+            app_say("BLOOM", set.bloom ? "ON" : "OFF");
+            break;
+        case B_PLAY:
+            dsp_ctl.play = (uint8_t)!dsp_ctl.play;
+            app_say("ATMOSPHERE", dsp_ctl.play ? "RISING" : "FADING");
+            break;
+        case B_REC:
+            dsp_ctl.freeze = (uint8_t)!dsp_ctl.freeze;
+            app_say("FREEZE", dsp_ctl.freeze ? "ON" : "OFF");
+            break;
+        case B_SEL:
+            set.lock = (uint8_t)!set.lock;
+            set_dirty = 1;
+            app_say("SCALE LOCK", set.lock ? "ON" : "OFF");
+            break;
+        case B_SEQ:
+            ui.seq_t = now;                  /* on release: a new chord; held: mutate */
+            break;
+        case B_SAVE:
+            ui.save_t = now;
+            break;
+        case B_OCTDN:
+        case B_OCTUP: {
+            int32_t o = clamp(set.octave + (k == B_OCTUP ? 1 : -1), -2, 2);
+            char t[4];
+            if (o != set.octave) {
+                set.octave = (int8_t)o;
+                set_dirty = 1;
+                t[0] = o < 0 ? '-' : '+';
+                t[1] = (char)('0' + (o < 0 ? -o : o));
+                t[2] = 0;
+                app_say("OCTAVE", t);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    if (ui.seq_t) {                          /* SEQ: tap a new chord, hold a mutation */
+        if (btn >> B_SEQ & 1u) {
+            if (now - ui.seq_t >= 1000u) {
+                ui.seq_t = 0;
+                mutate();
+            }
+        } else {
+            ui.seq_t = 0;
+            dsp_ctl.reroll++;
+            app_say("NEW CHORD", "");
+        }
+    }
+    if (ui.save_t) {                         /* SAVE: tap save, hold the factory settings */
+        if (btn >> B_SAVE & 1u) {
+            if (now - ui.save_t >= 1500u) {
+                ui.save_t = 0;
+                factory();
+            }
+        } else {
+            ui.save_t = 0;
+            save();
+        }
+    }
+    for (k = 0; k < NE; k++) {
+        int32_t step;
+        if ((e = plat_enc((int)k)) == 0)
+            continue;
+        step = now - ui.last_turn[k] < 45u ? 3 : 1;      /* turned fast: bigger steps */
+        ui.last_turn[k] = now;
+        if (k == EN_PRESET)
+            world_select((int32_t)set.world + (e > 0 ? 1 : -1));
+        else if (k == EN_ALGO) {
+            param_set(P_ENGINE, (int32_t)set.p[set.world][P_ENGINE] + (e > 0 ? 1 : -1));
+            app_say("ENGINE", ENGINE_NAME[set.p[set.world][P_ENGINE]]);
+        } else if (k == EN_SELECT)
+            page_go((uint32_t)((int32_t)ui.page + (e > 0 ? 1 : NPAGES - 1)));
+        else {
+            uint32_t slot = k - EN_K1, p = ui.page * 4u + slot;
+            if (p == P_ENGINE)
+                param_set(p, (int32_t)set.p[set.world][p] + (e > 0 ? 1 : -1));
+            else
+                param_set(p, (int32_t)set.p[set.world][p] + e * step);
+            ui.turned_at[slot] = now;
+            say_param(p);
+        }
+    }
+    ui.keys = keys;
+    ui.btn = btn;
+    {                                        /* the lights */
+        uint32_t lit = 1u << PAGE_BTN[ui.page];
+        if (dsp_ctl.play)
+            lit |= LED_PLAY_GREEN;
+        if (dsp_ctl.freeze)
+            lit |= 1u << B_REC;
+        if (set.bloom)
+            lit |= 1u << B_ARP;
+        if (set.lock)
+            lit |= 1u << B_SEL;
+        if (set_dirty)
+            lit |= 1u << B_SAVE;
+        lit |= btn;
+        plat_lights(lit, keys, 0xFFFFFFFFu & ((1u << NB) - 1u), chord_keys(), 1);
+    }
+}
+
+void app_input_only(void) { input(); }
+
+/* ------------------------------------------------------------- the screen --- */
+static uint16_t sky_col(uint32_t w, float b)      /* the world's colour at brightness b */
+{
+    int32_t r, g, bl;
+    b = fm_clampf(b, 0.0f, 1.0f);
+    r = (int32_t)((float)SKY_RGB[w][0] * b);
+    g = (int32_t)((float)SKY_RGB[w][1] * b);
+    bl = (int32_t)((float)SKY_RGB[w][2] * b);
+    return RGB(r, g, bl);
+}
+static uint16_t grey(float b)
+{
+    int32_t v = (int32_t)(fm_clampf(b, 0.0f, 1.0f) * 255.0f);
+    return RGB(v, v, v);
+}
+
+static const char *const NOTE_NAME[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
+static void numeral_text(char *b)                 /* the chord as a Roman numeral */
+{
+    static const char *const UP[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+    static const char *const LO[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"};
+    uint32_t d = dsp_viz.degree % 7u, q = dsp_viz.chord_q;
+    b[0] = 0;
+    text_cat(b, q == 1u || q == 2u ? LO[d] : UP[d]);
+    if (q == 2u)
+        text_cat(b, "o");
+    else if (q == 3u)
+        text_cat(b, "+");
+    else if (q == 4u)
+        text_cat(b, "sus");
+}
+
+static void draw_head(void)
+{
+    char t[40];
+    uint32_t now = plat_ms(), w = dsp_viz.world % NWORLDS;
+    int32_t x;
+    cv_begin(240, 40, C_BLACK);
+    x = cv_text(8, 3, &FONT_M, WORLDS[set.world].name, set.world == w ? C_HI : C_AMB);
+    (void)x;
+    numeral_text(t);
+    cv_text(232 - text_w(&FONT_B, t), 7, &FONT_B, t, C_WHITE);
+    if (now < ui.msg_until) {
+        x = cv_text(8, 26, &FONT_XS, ui.msg[0], C_WHITE);
+        cv_text(x + 6, 26, &FONT_XS, ui.msg[1], C_HI);
+    } else {
+        t[0] = 0;
+        text_cat(t, NOTE_NAME[dsp_viz.key % 12u]);
+        text_cat(t, " ");
+        text_cat(t, WORLDS[w].mode);
+        text_cat(t, "  ");
+        text_cat(t, TEXTURE_NAME[WORLDS[w].texture]);
+        cv_text(8, 26, &FONT_XS, t, C_GRAY);
+        x = 232;
+        if (dsp_ctl.freeze)
+            x = cv_text(x - text_w(&FONT_XS, "FRZ"), 26, &FONT_XS, "FRZ", C_WHITE) - text_w(&FONT_XS, "FRZ") - 6;
+        if (set.bloom)
+            x = cv_text(x - text_w(&FONT_XS, "BLOOM"), 26, &FONT_XS, "BLOOM", C_HI) - text_w(&FONT_XS, "BLOOM") - 6;
+        if (set.lock)
+            cv_text(x - text_w(&FONT_XS, "LOCK"), 26, &FONT_XS, "LOCK", C_AMB);
+    }
+    cv_rect(0, 39, 240, 1, C_LINE);
+    cv_blit(0, 0);
+}
+
+/* the sky: 240 x 120, drawn in two strips. Stars twinkle; each drone is a slow ribbon at its pitch, as bright as it
+ * breathes; events rise as sparks where they were panned; the keys' voices are columns of light */
+#define NSTARS 40
+static uint8_t star_x[NSTARS], star_y[NSTARS], star_ph[NSTARS];
+static float sin_tab_ui(float ph) { return fm_sin_turns(ph); }
+static int32_t pitch_y(float n) { return clamp((int32_t)(119.0f - (n - 24.0f) * (120.0f / 76.0f)), 2, 117); }
+
+static void draw_sky(void)
+{
+    uint32_t now = plat_ms(), band, i, w = dsp_viz.world % NWORLDS;
+    float t = (float)now * 0.001f, atm = dsp_viz.atmos;
+    for (i = 0; i < VIZ_EV; i++)             /* events seen first now: their time */
+        if (dsp_viz.ev_seq[i] != ui.ev_seen[i]) {
+            ui.ev_seen[i] = dsp_viz.ev_seq[i];
+            ui.ev_at[i] = now;
+        }
+    for (band = 0; band < 2u; band++) {
+        int32_t y0 = (int32_t)band * 60;
+        cv_begin(240, 60, C_BLACK);
+        for (i = 0; i < NSTARS; i++) {       /* stars */
+            int32_t y = (int32_t)star_y[i] - y0;
+            if (y >= 0 && y < 60) {
+                float b = 0.15f + 0.25f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) +
+                                                                    (float)star_ph[i] * 0.01f));
+                cv_pset(star_x[i], y, grey(b * (0.4f + 0.6f * atm)));
+            }
+        }
+        for (i = 0; i < 4u; i++) {           /* drones: ribbons */
+            float lvl = dsp_viz.drone_lvl[i] * atm * (float)set.p[set.world][P_DRONE] * (1.0f / 100.0f),
+                  yb = (float)pitch_y(dsp_viz.drone_note[i]);
+            int32_t x;
+            if (lvl < 0.02f)
+                continue;
+            for (x = 0; x < 240; x += 2) {
+                float wv = sin_tab_ui((float)x * 0.006f + t * (0.05f + 0.02f * (float)i) + (float)i * 0.25f);
+                int32_t y = (int32_t)(yb + wv * (3.0f + 4.0f * dsp_viz.swell)) - y0;
+                float edge = sin_tab_ui((float)x * (0.5f / 240.0f));   /* fades at the screen's ends */
+                if (y >= -1 && y < 61) {
+                    float b = (0.3f + 0.7f * lvl) * edge * (0.7f + 0.3f * dsp_viz.swell);
+                    uint16_t c = sky_col(w, b);
+                    cv_pset(x, y, c);
+                    cv_pset(x + 1, y, c);
+                    cv_pset(x, y - 1, sky_col(w, b * 0.35f));
+                    cv_pset(x, y + 1, sky_col(w, b * 0.35f));
+                }
+            }
+        }
+        for (i = 0; i < VIZ_EV; i++) {       /* events: sparks that rise and fade over 4 s */
+            uint32_t age = now - ui.ev_at[i];
+            float a, b;
+            int32_t x, y;
+            if (!ui.ev_at[i] || age > 4000u)
+                continue;
+            a = (float)age * (1.0f / 4000.0f);
+            b = (1.0f - a) * (1.0f - a);
+            x = 120 + (int32_t)(dsp_viz.ev_pan[i] * 105.0f);
+            y = pitch_y((float)dsp_viz.ev_note[i]) - (int32_t)(a * 18.0f) - y0;
+            cv_pset(x, y, grey(b));
+            cv_pset(x - 1, y, sky_col(w, b * 0.8f));
+            cv_pset(x + 1, y, sky_col(w, b * 0.8f));
+            cv_pset(x, y - 1, sky_col(w, b * 0.8f));
+            cv_pset(x, y + 1, sky_col(w, b * 0.8f));
+            if (age < 300u)
+                cv_rect(x - 2, y - 2, 5, 5, sky_col(w, 0.5f * (1.0f - (float)age * (1.0f / 300.0f))));
+        }
+        for (i = 0; i < 8u; i++) {           /* the keys' voices: columns of light */
+            float env;
+            int32_t x, top;
+            if (!(dsp_viz.key_active >> i & 1u))
+                continue;
+            env = fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f);
+            x = clamp(((int32_t)dsp_viz.key_note[i] - 28) * 3, 1, 236);
+            top = pitch_y((float)dsp_viz.key_note[i]) - y0;
+            cv_rect(x, top, 3, 120 - y0 - top, sky_col(w, 0.25f * env));
+            cv_rect(x, top, 3, 3, grey(0.4f + 0.6f * env));
+        }
+        if (band == 1u) {                    /* the output level, a hairline along the foot */
+            int32_t lw = clamp((int32_t)(dsp_viz.peak * 240.0f), 0, 240);
+            cv_rect(0, 59, lw, 1, dsp_viz.gr < 0.8f ? C_WHITE : sky_col(w, 0.6f));
+        }
+        cv_blit(0, 40u + band * 60u);
+    }
+}
+
+static void draw_page(void)
+{
+    char t[24];
+    uint32_t now = plat_ms(), s, w = set.world;
+    int32_t x;
+    cv_begin(240, 80, C_BLACK);
+    cv_rect(0, 0, 240, 1, C_LINE);
+    x = cv_text(8, 4, &FONT_XS, PAGE_NAME[ui.page], C_HI);
+    for (s = 0; s < NPAGES; s++)             /* where the page is among them */
+        cv_rect(x + 8 + (int32_t)s * 7, 9, 4, 4, s == ui.page ? C_HI : C_LINE);
+    {
+        char o[24] = "OCT ";
+        char n[8];
+        n[0] = set.octave < 0 ? '-' : '+';
+        n[1] = (char)('0' + (set.octave < 0 ? -set.octave : set.octave));
+        n[2] = 0;
+        text_cat(o, n);
+        text_cat(o, "  ");
+        text_cat(o, ENGINE_NAME[set.p[w][P_ENGINE] % NENGINES]);
+        cv_text(232 - text_w(&FONT_XS, o), 4, &FONT_XS, o, C_GRAY);
+    }
+    for (s = 0; s < 4u; s++) {
+        uint32_t p = ui.page * 4u + s, v = set.p[w][p];
+        int32_t cx = 4 + (int32_t)s * 59, bw;
+        int lit = ui.turned_at[s] && now - ui.turned_at[s] < 600u;
+        cv_text(cx + 2, 22, &FONT_XS, PARAM_NAME[p], lit ? C_WHITE : C_GRAY);
+        value_text(p, v, t);
+        cv_text(cx + 2, 37, &FONT_B, t, lit ? C_WHITE : C_HI);
+        cv_rect(cx + 2, 58, 52, 3, C_LINE);
+        bw = p == P_ENGINE ? (int32_t)((v + 1u) * 52u / NENGINES) : (int32_t)(v * 52u / 127u);
+        cv_rect(cx + 2, 58, bw, 3, lit ? C_WHITE : C_HI);
+    }
+    {
+        char f[40] = "VOL ";
+        int_text((int32_t)(plat_master() * 100u / 4096u), t);
+        text_cat(f, t);
+        text_cat(f, "%   CPU ");
+        int_text((int32_t)plat_cpu_pct(), t);
+        text_cat(f, t);
+        text_cat(f, "%");
+        if (dsp_ctl.eco)
+            text_cat(f, "   ECO");
+        if (dsp_ctl.voices < 8u) {
+            text_cat(f, "   VOICES ");
+            int_text(dsp_ctl.voices, t);
+            text_cat(f, t);
+        }
+        cv_text(8, 66, &FONT_T, f, C_DIM);
+        cv_text(232 - text_w(&FONT_T, dsp_ctl.play ? "ATMOSPHERE" : "ATMOSPHERE OFF"), 66, &FONT_T,
+                dsp_ctl.play ? "ATMOSPHERE" : "ATMOSPHERE OFF", dsp_ctl.play ? C_AMB : C_DIM);
+    }
+    cv_blit(0, 160);
+}
+
+static void speak(void)                  /* a screen reader that has just started listening hears the screen */
+{
+    if (ann_on() && ann_where()) {
+        char t[96] = APP_NAME ". ";
+        text_cat(t, WORLDS[set.world].name);
+        text_cat(t, ". PAGE ");
+        text_cat(t, PAGE_NAME[ui.page]);
+        ann_say(t, 0, ANN_NOW);
+    }
+    ann_tick(plat_ms());
+}
+
+void app_ui_init(void)
+{
+    uint32_t i, r = 0x13579BDFu;
+    touch_on(1);
+    for (i = 0; i < NSTARS; i++) {
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        star_x[i] = (uint8_t)(r % 240u);
+        star_y[i] = (uint8_t)((r >> 8) % 120u);
+        star_ph[i] = (uint8_t)(r >> 20);
+    }
+    palette_set(WORLDS[set.world].hue);
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+    ui.redraw_head = ui.redraw_page = 1;
+}
+
+void app_frame(void)
+{
+    static uint32_t last_head_key, last_pct, last_t;
+    uint32_t now = plat_ms(), k;
+    input();
+    speak();
+    if (ui.pending && dsp_viz.world == set.world) {   /* the new world sounds: its knobs go in */
+        ui.pending = 0;
+        params_to_dsp(set.world);
+        ui.redraw_head = 1;
+    }
+    /* the CPU guard: fewer key voices while the render runs near its budget, more again once it has room */
+    if (now - ui.cpu_t >= 400u) {
+        uint32_t pct = plat_cpu_pct();
+        ui.cpu_t = now;
+        if (pct > 88u && dsp_ctl.voices > 3u)
+            dsp_ctl.voices--;
+        else if (pct > 92u)
+            dsp_ctl.eco = 1;
+        else if (pct < 55u && dsp_ctl.eco)
+            dsp_ctl.eco = 0;
+        else if (pct < 62u && dsp_ctl.voices < 8u)
+            dsp_ctl.voices++;
+        if (pct / 5u != last_pct / 5u) {
+            last_pct = pct;
+            ui.redraw_page = 1;
+        }
+    }
+    k = (uint32_t)dsp_viz.key | (uint32_t)dsp_viz.degree << 4 | (uint32_t)dsp_viz.chord_q << 8 |
+        (uint32_t)dsp_viz.world << 12 | (uint32_t)dsp_ctl.freeze << 16 | (uint32_t)set.bloom << 17 |
+        (uint32_t)set.lock << 18 | (now < ui.msg_until ? 1u << 19 : 0u);
+    if (k != last_head_key || (ui.msg_until && now >= ui.msg_until)) {
+        if (ui.msg_until && now >= ui.msg_until)
+            ui.msg_until = 0;
+        last_head_key = k;
+        ui.redraw_head = 1;
+    }
+    for (k = 0; k < 4u; k++)                 /* a knob's highlight goes out */
+        if (ui.turned_at[k] && now - ui.turned_at[k] >= 600u) {
+            ui.turned_at[k] = 0;
+            ui.redraw_page = 1;
+        }
+    if (now - last_t >= 1000u) {             /* (the volume and play state in the footer) */
+        last_t = now;
+        ui.redraw_page = 1;
+    }
+    if (ui.redraw_head) {
+        ui.redraw_head = 0;
+        draw_head();
+    }
+    if (ui.redraw_page) {
+        ui.redraw_page = 0;
+        draw_page();
+    }
+    if (++ui.frame & 1u)                     /* the sky at ~30 frames a second */
+        draw_sky();
+}
+
+#ifdef PLAT_HOST
+int app_expect(const char *what, int *got)
+{
+    if (!strcmp(what, "world"))
+        *got = set.world;
+    else if (!strcmp(what, "sounding"))
+        *got = dsp_viz.world;
+    else if (!strcmp(what, "page"))
+        *got = ui.page;
+    else if (!strcmp(what, "play"))
+        *got = dsp_ctl.play;
+    else if (!strcmp(what, "freeze"))
+        *got = dsp_ctl.freeze;
+    else if (!strcmp(what, "bloom"))
+        *got = set.bloom;
+    else if (!strcmp(what, "lock"))
+        *got = set.lock;
+    else if (!strcmp(what, "engine"))
+        *got = set.p[set.world][P_ENGINE];
+    else if (!strcmp(what, "octave"))
+        *got = set.octave;
+    else if (!strcmp(what, "dirty"))
+        *got = set_dirty;
+    else if (!strcmp(what, "voices"))
+        *got = dsp_ctl.voices;
+    else if (!strncmp(what, "param", 5))     /* paramN: parameter N of the world */
+        *got = set.p[set.world][atoi(what + 5) % NPARAM];
+    else
+        return 0;
+    return 1;
+}
+#endif
