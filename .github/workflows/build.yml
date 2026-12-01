@@ -49,6 +49,28 @@ jobs:
           if [ -f MANUAL.md ]; then mv MANUAL.md docs/; fi
           if [ -f screen.png ]; then mv screen.png docs/img/; fi
           if [ -f basic.txt ]; then mv basic.txt tests/; fi
+          # the site's front page: landing.md if you uploaded one, else this
+          mkdir -p site
+          if [ -f landing.md ]; then mv landing.md site/; fi
+          if [ ! -f site/landing.md ]; then
+          cat > site/landing.md <<'MD'
+          # EMPYREAN
+
+          EMPYREAN turns the M-VAVE FM-1 into a generative ambient instrument. Nine worlds play by themselves: evolving
+          drones, a sub, wind, rain, embers, sea or singing air, and bells, plucks, swells and distant hits in the world's
+          mode. Play over them on the keys with six engines, lock the keys to the world's scale and chord, let held notes
+          bloom into slow arpeggios, and freeze the shimmer reverb into a cloud.
+
+          This is version {{VERSION}}. You install it at your own risk, and the installer can put M-VAVE's own firmware back.
+
+          - [Try it in the browser](emu/). It runs the same code as the FM-1, with sound.
+          - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
+          - The [Manual](manual/) explains the worlds, the pages and every control.
+          - [Download {{PKG}}](firmware/{{PKG}}) for the command-line installer: `python3 tools/fm1_install.py {{PKG}}`.
+
+          Built on fm1-base and felucca-bsp. M-VAVE and FM-1 are trademarks of their owners; EMPYREAN is not affiliated with M-VAVE.
+          MD
+          fi
           OWNER="${{ github.repository_owner }}"; REPO="${{ github.event.repository.name }}"
           sed -i "s#OWNER/REPO#$OWNER/$REPO#; s#OWNER.github.io/REPO#$OWNER.github.io/$REPO#g" fm1.toml
           find . -type f | sort
@@ -106,3 +128,4 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        
