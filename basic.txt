@@ -1,0 +1,112 @@
+# EMPYREAN in the host simulator:
+#   tools/build.py empyrean --host
+#   empyrean/build/host/empyrean_host empyrean/tests/basic.txt empyrean/build/host
+# Boot: the atmosphere rises by itself, world AURORA, scale lock on
+wait 3000
+shot boot.png
+expect world 0
+expect play 1
+expect lock 1
+expect page 0
+wav aurora.wav
+wait 8000
+wavstop
+expect peak_db_min -40
+# the keys: white keys walk the scale, black keys the chord
+key w0 down 100
+key w2 down 90
+key b1 down 80
+wait 1500
+shot keys.png
+key w0 up
+key w2 up
+key b1 up
+wait 500
+# a new world: the old one fades, then the new one sounds with its own knobs
+turn PRESET 2
+wait 4000
+expect world 2
+expect sounding 2
+shot cathedral.png
+# VOICE page: TONE up five, ALGO a new engine
+tap EDIT
+expect page 1
+spin K2 5
+wait 50
+expect dirty 1
+turn ALGO 1
+wait 300
+shot voice.png
+# FX twice: ECHOES then HALL
+tap FX
+expect page 4
+tap FX
+expect page 5
+# BLOOM: held keys seed the arpeggio
+tap ARP
+expect bloom 1
+expect page 7
+key w0 down 90
+key w4 down 90
+wait 4000
+shot bloom.png
+key w0 up
+key w4 up
+tap ARP
+expect bloom 0
+# FREEZE, LOCK, OCTAVE
+tap REC
+expect freeze 1
+wait 1000
+tap REC
+expect freeze 0
+tap SEL
+expect lock 0
+tap SEL
+expect lock 1
+tap OCT+
+expect octave 1
+# SEQ: a new chord; held a second: a mutation
+tap SEQ
+press SEQ
+wait 1200
+release SEQ
+# PLAY: the atmosphere fades and returns
+tap PLAY
+expect play 0
+wait 3000
+tap PLAY
+expect play 1
+# MIDI in plays the engine too
+midi 90 3C 64
+wait 400
+midi 80 3C 00
+# save, then a reboot keeps the world and the octave
+tap SAVE
+wait 50
+expect dirty 0
+expect store_writes 1
+reboot
+wait 3000
+expect world 2
+expect octave 1
+# every world in turn
+turn PRESET 1
+wait 3500
+shot w3.png
+turn PRESET 1
+wait 3500
+shot w4.png
+turn PRESET 1
+wait 3500
+shot w5.png
+turn PRESET 1
+wait 3500
+shot w6.png
+turn PRESET 1
+wait 3500
+shot w7.png
+turn PRESET 1
+wait 3500
+shot w8.png
+expect sounding 8

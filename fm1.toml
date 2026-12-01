@@ -1,0 +1,19 @@
+# EMPYREAN's build settings (fm1-base tools/build.py)
+name = "EMPYREAN"
+id_prefix = "FM-1_17"          # package identity: dev FM-1_1700, releases FM-1_17XXYYZZ (change it if another firmware uses 17)
+usb_manufacturer = "EMPYREAN"
+usb_product = "EMPYREAN FM-1"
+o2 = ["dsp/empyrean_dsp.c"]    # the sound engine at -O2, a unit of its own
+words = "words.tsv"
+ble = false                    # no Bluetooth: its RAM and CPU go to the reverb and the voices
+# the site and firmware.json
+tagline = "generative ambient worlds"
+licence = "MPL-2.0"
+repo = "https://github.com/OWNER/REPO"                    # filled in by the GitHub workflow
+site = "https://OWNER.github.io/REPO/"                     # filled in by the GitHub workflow
+install = "https://OWNER.github.io/REPO/install/"         # filled in by the GitHub workflow
+screenshot = "docs/img/screen.png"                        # the workflow makes it in the simulator
+credits = "Built on fm1-base and felucca-bsp."
+author = "Axo"
+description = "A generative ambient instrument: nine worlds of evolving drones, textures and events, six playable engines on the keys, a bloom arpeggiator, shimmer reverb and tape delay."
+tags = ["synth", "ambient", "generative"]
