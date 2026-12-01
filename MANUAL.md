@@ -26,6 +26,28 @@ the drones over a chord. The key can move (each world has its own moves and how 
 single notes from the chord or scale, and sometimes a short phrase. Darker worlds add cinematic hits on chord
 changes. The texture follows the chord too: the singing air resonates at the chord's tones.
 
+## The score
+
+Each world plays as a film cue by itself; the keys are an extra on top.
+
+- **The arc.** Over a few minutes (2 to 6, shorter with EVOLVE up) each world moves through CALM, RISING, PEAK
+  and FADING, then begins again. The drones open and grow, events thicken, the shimmer blooms and the sub deepens
+  toward the peak. The header shows where the arc is.
+- **The theme.** Each world composes a short melody of its own and keeps returning to it, whole or as a fragment,
+  on whatever chord is sounding, now and then with a note changed. It returns more often as the arc rises, and
+  often changes when a new arc begins.
+- **The pulse.** A soft ostinato on the chord's tones (glass, piano tines or plucks, by world) enters as the arc
+  rises and leaves as it fades; it changes its figure when the key changes. CATHEDRAL has none.
+- **The halo.** The chord's upper tones two octaves up, each breathing at its own pace, strongest at the peak.
+- **Into the changes.** While the arc is up, a noise riser and a reversed swell lead into chord changes.
+- **At the peak.** The dark worlds (ABYSS, VOID, and sometimes TUNDRA, CATHEDRAL, EMBER) hit it with a braam;
+  the others bring in the theme.
+- **Movement.** The drones drift slowly across the stereo field (WIDTH sets how far).
+
+When you play, the atmosphere steps back a few dB to make room for the keys, and comes back over a second or two
+when you stop. The keys have their own limiter, so a hard chord doesn't pump the background. Every world plays
+at the same loudness.
+
 ## The panel
 
 | Control | Does |
@@ -80,7 +102,7 @@ CC 120 / 123 release everything.
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| PERFORM | EVOLVE: how long each chord lasts (48 s .. 4 s), how fast the drones glide | DENSITY: events, from none to about 40 a minute | BRIGHT: every filter in the atmosphere | SPACE: the reverb, up to wet-led |
+| PERFORM | EVOLVE: how long each chord lasts (48 s .. 4 s), how fast the drones glide, how long the arc is | DENSITY: events, the theme and the pulse (fully left: none) | BRIGHT: every filter in the atmosphere | SPACE: the reverb, up to wet-led |
 | VOICE | ENGINE | TONE | CHAR | LEVEL of the keys |
 | ENVELOPE | ATTACK 2 ms .. 8 s | DECAY 20 ms .. 12 s | SUSTAIN | RELEASE 20 ms .. 16 s |
 | MOTION | DRIFT: pitch drift of the drones | MOTION: filter movement | RATE: its speed | WIDTH: stereo |
@@ -98,8 +120,8 @@ SIZE this builds clouds.
 
 ## The screen
 
-The top line shows the world and the chord as a numeral (i, IV, ii o ...), then the key, mode and texture, and
-LOCK / BLOOM / FRZ. The sky shows the four drones as ribbons at their pitch, as bright as they breathe; events
+The top line shows the world and the chord as a numeral (i, IV, ii o ...), then the key, mode, texture and where
+the arc is (CALM, RISING, PEAK, FADING), and LOCK / BLOOM / FRZ. The sky shows the four drones as ribbons at their pitch, as bright as they breathe; events
 rise as sparks where they were panned; the keys' voices stand as columns of light. A hairline at the sky's foot
 is the output level (white when the limiter works). The bottom is the page: four knobs with their values in
 real units, then the volume, the CPU load, and ATMOSPHERE.
