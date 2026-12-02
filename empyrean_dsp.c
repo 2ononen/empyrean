@@ -35,53 +35,55 @@
 const char *const ENGINE_NAME[NENGINES + 2] = {"PAD", "GLASS", "CHOIR", "BOWED", "PLUCK", "TINES", "VIOLIN", "SITAR", "SAX",
                                                 "DIDGE", "BOWL", "HANDPAN", "SHAKU", "KALIMBA", "BOOM", "BRAAM"};
 const char *const ARC_NAME[4] = {"CALM", "RISING", "PEAK", "FADING"};
+const char *const TARGET_NAME[NTARGETS] = {"OFF", "LAYER", "KEYS", "MIX"};
+const char *const DIV_NAME[5] = {"1/2", "1/4", "1/8", "1/8T", "1/16"};
 const char *const TEXTURE_NAME[NTEXTURES] = {"WIND", "RAIN", "EMBER", "AIR", "SEA", "DEEP"};
 
-/*                 EVO DEN BRI SPA  ENG TON CHR LVL  ATT DEC SUS REL  DRI MOT RAT WID  SHI DLY TIM FBK  SIZ DMP CHO TAP  DRN TEX EVT SUB  ART ASP AGT ACH  GAM GSZ GSP GPI  FCU FRE FGL FTY */
+/*                 EVO DEN BRI SPA  ENG TON CHR LVL  ATT DEC SUS REL  DRI MOT RAT WID  SHI DLY TIM FBK  SIZ DMP CHO TAP  DRN TEX EVT SUB  ART ASP AGT ACH  GAM GSZ GSP GPI  FCU FRE FGL FTY  VCU VRE VDR VTG  FRI FFA FCV FDP  A1 A2 A3 ART  B1 B2 B3 BRT  TMP DIV CRS LAY */
 const world_t WORLDS[NWORLDS] = {
     {"AURORA", "LYDIAN", 7, {0, 2, 4, 6, 7, 9, 11}, 41, {0, 2, 4, 8}, {9, 7, 3, 3, 4, 5, 2}, 41, 65, 70, TX_AIR,
      ENG_GLASS, 72, 96, 60, 40, 0, 20, {7, -5}, 2,
-     {50, 55, 80, 95, ENG_PAD, 70, 60, 90, 70, 90, 100, 90, 30, 50, 40, 100, 80, 40, 80, 70, 95, 40, 60, 20, 90, 50, 80, 50, 60, 60, 70, 90, 35, 60, 60, 80, 70, 40, 55, 0}},
+     {50, 33, 80, 95, ENG_PAD, 70, 60, 90, 70, 90, 100, 90, 30, 50, 40, 100, 80, 40, 80, 70, 95, 40, 60, 20, 108, 62, 48, 58, 60, 60, 70, 90, 35, 60, 60, 80, 70, 40, 55, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 26, 64, 50, 70}},
     {"HALCYON", "IONIAN", 7, {0, 2, 4, 5, 7, 9, 11}, 39, {0, 2, 4, 8}, {10, 5, 4, 6, 7, 8, 1}, 39, 63, 50, TX_SEA,
      ENG_GLASS, 63, 87, 35, 15, 0, 15, {5, 7}, 0,
-     {45, 50, 60, 95, ENG_PAD, 60, 50, 90, 60, 90, 100, 90, 25, 35, 30, 100, 60, 45, 85, 60, 100, 50, 60, 25, 90, 75, 75, 50, 60, 60, 70, 85, 20, 70, 40, 20, 60, 35, 60, 0}},
+     {45, 30, 60, 95, ENG_PAD, 60, 50, 90, 60, 90, 100, 90, 25, 35, 30, 100, 60, 45, 85, 60, 100, 50, 60, 25, 108, 87, 45, 58, 60, 60, 70, 85, 20, 70, 40, 20, 60, 35, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 32, 64, 50, 70}},
     {"CATHEDRAL", "DORIAN", 7, {0, 2, 3, 5, 7, 9, 10}, 38, {0, 2, 4, 6}, {10, 4, 5, 7, 7, 3, 4}, 38, 62, 45, TX_AIR,
      ENG_CHOIR, 60, 79, 50, 30, 5, 15, {7, 5}, 1,
-     {35, 40, 55, 115, ENG_CHOIR, 50, 40, 90, 80, 90, 110, 100, 25, 40, 30, 100, 55, 25, 110, 60, 120, 55, 50, 10, 95, 40, 75, 55, 50, 50, 80, 85, 30, 90, 40, 50, 50, 45, 70, 0}},
+     {35, 24, 55, 115, ENG_CHOIR, 50, 40, 90, 80, 90, 110, 100, 25, 40, 30, 100, 55, 25, 110, 60, 120, 55, 50, 10, 113, 52, 45, 63, 50, 50, 80, 85, 30, 90, 40, 50, 50, 45, 70, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 16, 64, 50, 70}},
     {"TUNDRA", "AEOLIAN", 7, {0, 2, 3, 5, 7, 8, 10}, 45, {0, 3, 4, 8}, {9, 3, 5, 6, 5, 5, 5}, 40, 64, 55, TX_WIND,
      ENG_PLUCK, 64, 88, 50, 70, 15, 15, {5, -2}, 4,
-     {40, 45, 55, 90, ENG_PLUCK, 60, 100, 90, 0, 80, 0, 80, 35, 60, 30, 110, 30, 75, 90, 75, 90, 70, 50, 50, 85, 90, 75, 45, 70, 70, 60, 80, 40, 40, 80, 70, 55, 55, 50, 0}},
+     {40, 27, 55, 90, ENG_PLUCK, 60, 100, 90, 0, 80, 0, 80, 35, 60, 30, 110, 30, 75, 90, 75, 90, 70, 50, 50, 103, 102, 45, 53, 70, 70, 60, 80, 40, 40, 80, 70, 55, 55, 50, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 20, 64, 50, 70}},
     {"MONSOON", "PENTATONIC", 5, {0, 2, 4, 7, 9, 0, 0}, 43, {0, 2, 3, 6}, {8, 4, 5, 6, 6, 0, 0}, 43, 67, 40, TX_RAIN,
      ENG_PLUCK, 67, 91, 70, 55, 5, 10, {5, -5}, 2,
-     {45, 85, 65, 85, ENG_TINES, 50, 50, 90, 0, 85, 40, 80, 30, 40, 40, 110, 40, 70, 60, 65, 85, 60, 60, 35, 75, 100, 85, 40, 80, 60, 50, 85, 25, 30, 90, 10, 65, 45, 45, 0}},
+     {45, 51, 65, 85, ENG_TINES, 50, 50, 90, 0, 85, 40, 80, 30, 40, 40, 110, 40, 70, 60, 65, 85, 60, 60, 35, 93, 112, 51, 48, 80, 60, 50, 85, 25, 30, 90, 10, 65, 45, 45, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 44, 64, 50, 70}},
     {"EMBER", "MIXOLYDIAN", 7, {0, 2, 4, 5, 7, 9, 10}, 34, {0, 2, 4, 6}, {10, 3, 5, 6, 4, 5, 7}, 41, 65, 60, TX_EMBER,
      ENG_TINES, 58, 82, 45, 35, 10, 10, {5, -2}, 1,
-     {40, 50, 45, 80, ENG_TINES, 55, 40, 95, 5, 90, 60, 85, 55, 45, 35, 90, 15, 60, 95, 70, 80, 85, 70, 90, 85, 80, 70, 60, 55, 40, 70, 80, 30, 50, 50, 40, 45, 40, 60, 0}},
+     {40, 30, 45, 80, ENG_TINES, 55, 40, 95, 5, 90, 60, 85, 55, 45, 35, 90, 15, 60, 95, 70, 80, 85, 70, 90, 103, 92, 42, 68, 55, 40, 70, 80, 30, 50, 50, 40, 45, 40, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 24, 64, 50, 70}},
     {"NEBULA", "LYDIAN AUG", 7, {0, 2, 4, 6, 8, 9, 11}, 40, {0, 1, 2, 4}, {6, 6, 6, 6, 6, 6, 6}, 40, 70, 90, TX_AIR,
      ENG_GLASS, 76, 100, 90, 85, 0, 30, {2, 4}, 0,
-     {65, 75, 85, 105, ENG_GLASS, 60, 75, 85, 0, 100, 30, 100, 60, 80, 55, 127, 110, 60, 70, 70, 115, 30, 80, 30, 75, 45, 85, 30, 85, 95, 50, 70, 55, 50, 90, 90, 75, 60, 40, 0}},
+     {65, 45, 85, 105, ENG_GLASS, 60, 75, 85, 0, 100, 30, 100, 60, 80, 55, 127, 110, 60, 70, 70, 115, 30, 80, 30, 93, 57, 51, 38, 85, 95, 50, 70, 55, 50, 90, 90, 75, 60, 40, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 50, 64, 50, 70}},
     {"ABYSS", "PHRYGIAN", 7, {0, 1, 3, 5, 7, 8, 10}, 36, {0, 2, 4, 6}, {10, 6, 4, 4, 5, 3, 4}, 30, 55, 25, TX_SEA,
      ENG_TINES, 48, 72, 40, 20, 70, 10, {-1, 5}, 3,
-     {30, 30, 40, 100, ENG_BOWED, 50, 40, 85, 90, 90, 110, 100, 50, 70, 25, 90, 20, 50, 100, 80, 110, 80, 40, 40, 100, 70, 70, 90, 40, 40, 90, 70, 35, 100, 40, 45, 35, 55, 80, 0}},
+     {30, 18, 40, 100, ENG_BOWED, 50, 40, 85, 90, 90, 110, 100, 50, 70, 25, 90, 20, 50, 100, 80, 110, 80, 40, 40, 118, 82, 42, 98, 40, 40, 90, 70, 35, 100, 40, 45, 35, 55, 80, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 14, 64, 50, 70}},
     {"VOID", "PHRYG DOM", 7, {0, 1, 4, 5, 7, 8, 11}, 35, {0, 1, 4, 5}, {10, 7, 3, 3, 5, 6, 3}, 30, 58, 80, TX_DEEP,
      ENG_BOWED, 47, 71, 30, 60, 90, 20, {1, 6}, 3,
-     {30, 35, 35, 110, ENG_BOWED, 35, 70, 85, 100, 90, 110, 110, 80, 90, 20, 110, 35, 45, 120, 85, 120, 75, 40, 60, 110, 75, 65, 100, 35, 50, 100, 60, 45, 80, 70, 110, 40, 70, 90, 0}},
+     {30, 21, 35, 110, ENG_BOWED, 35, 70, 85, 100, 90, 110, 110, 80, 90, 20, 110, 35, 45, 120, 85, 120, 75, 40, 60, 127, 87, 39, 108, 35, 50, 100, 60, 45, 80, 70, 110, 40, 70, 90, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 8, 64, 50, 70}},
     /* RAGA: Kafi on D, the harmony almost always home (Sa and Pa); a tanpura turns under it, the sitar sings the alap */
     {"RAGA", "KAFI", 7, {0, 2, 3, 5, 7, 9, 10}, 38, {0, 4, 7, 11}, {14, 1, 1, 2, 3, 1, 1}, 38, 57, 75, TX_AIR,
      ENG_SITAR, 55, 79, 70, 60, 0, 0, {0, 0}, 1,
-     {30, 55, 60, 80, ENG_SITAR, 65, 60, 90, 0, 90, 100, 80, 20, 40, 30, 100, 20, 45, 85, 55, 85, 60, 20, 20, 80, 40, 80, 40, 60, 40, 70, 80, 20, 60, 40, 20, 60, 40, 60, 0}},
+     {30, 33, 60, 80, ENG_SITAR, 65, 60, 90, 0, 90, 100, 80, 20, 40, 30, 100, 20, 45, 85, 55, 85, 60, 20, 20, 98, 52, 48, 48, 60, 40, 70, 80, 20, 60, 40, 20, 60, 40, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 2, 64, 50, 70}},
     /* OCHRE: red desert, minor pentatonic on E, wind; the didgeridoo low, a kalimba's notes high and far */
     {"OCHRE", "MINOR PENTA", 5, {0, 3, 5, 7, 10, 0, 0}, 40, {0, 3, 5, 8}, {12, 2, 4, 5, 3, 0, 0}, 28, 52, 30, TX_WIND,
      ENG_KALIMBA, 64, 88, 50, 50, 20, 5, {5, -5}, 1,
-     {35, 50, 45, 75, ENG_DIDGE, 55, 50, 95, 40, 90, 110, 70, 30, 50, 30, 100, 10, 55, 75, 60, 70, 70, 20, 40, 70, 90, 75, 70, 70, 60, 50, 70, 25, 50, 60, 40, 50, 50, 60, 0}},
+     {35, 30, 45, 75, ENG_DIDGE, 55, 50, 95, 40, 90, 110, 70, 30, 50, 30, 100, 10, 55, 75, 60, 70, 70, 20, 40, 88, 102, 45, 78, 70, 60, 50, 70, 25, 50, 60, 40, 50, 50, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 30, 64, 50, 70}},
     /* LOTUS: a temple garden, the In scale on A; struck bowls, a handpan's pulse, the shakuhachi's theme */
     {"LOTUS", "IN", 5, {0, 1, 5, 7, 8, 0, 0}, 45, {0, 2, 3, 5}, {10, 2, 6, 6, 4, 0, 0}, 40, 64, 20, TX_AIR,
      ENG_BOWL, 52, 76, 50, 70, 0, 10, {5, -5}, 0,
-     {25, 40, 55, 110, ENG_SHAKU, 50, 60, 90, 40, 90, 100, 90, 20, 30, 25, 110, 50, 40, 100, 55, 115, 50, 30, 10, 70, 45, 85, 35, 45, 50, 90, 70, 25, 80, 40, 50, 55, 40, 70, 0}},
+     {25, 24, 55, 110, ENG_SHAKU, 50, 60, 90, 40, 90, 100, 90, 20, 30, 25, 110, 50, 40, 100, 55, 115, 50, 30, 10, 88, 57, 51, 43, 45, 50, 90, 70, 25, 80, 40, 50, 55, 40, 70, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 20, 64, 50, 70}},
     /* NOCTURNE: a city at night, F Dorian, rain; a saxophone on the keys, the violin's theme, piano tines */
     {"NOCTURNE", "DORIAN", 7, {0, 2, 3, 5, 7, 9, 10}, 41, {0, 2, 6, 8}, {10, 6, 4, 7, 6, 3, 4}, 41, 65, 35, TX_RAIN,
      ENG_TINES, 60, 84, 45, 30, 0, 25, {5, -2}, 2,
-     {45, 45, 50, 90, ENG_SAX, 55, 45, 95, 30, 90, 100, 75, 25, 35, 30, 100, 15, 60, 90, 55, 90, 70, 50, 50, 75, 90, 70, 50, 55, 40, 70, 80, 20, 70, 40, 30, 45, 45, 60, 0}},
+     {45, 27, 50, 90, ENG_SAX, 55, 45, 95, 30, 90, 100, 75, 25, 35, 30, 100, 15, 60, 90, 55, 90, 70, 50, 50, 93, 102, 42, 58, 55, 40, 70, 80, 20, 70, 40, 30, 45, 45, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 18, 64, 50, 70}},
 };
 
 /* ====================================================================== shared === */
@@ -227,7 +229,7 @@ typedef struct {
     int8_t pulse[8];                 /* the ostinato: chord tone (0..3, +4 an octave up), -1 a rest */
     float pulse_g, pulse_t;
     int32_t pulse_i;
-    uint8_t pulse_on;
+    uint8_t pulse_on, pulse_arc;     /* (pulse_arc: this arc has a pulse at its peak; about half of them do) */
     float halo_ph[3], halo_tr[3], halo_note[3];
     float rz_env, rz_ph;             /* the noise riser */
     int rz_on;
@@ -367,7 +369,187 @@ static float gr_t, cap_g = 1.0f;
  * together when the dive engages, low-pass morphing through band-pass to high-pass by TYPE */
 static float mf_d, mf_ic[2][2];
 static svfc_t mf_c;
-static float mf_lpw, mf_bpw, mf_hpw, mf_gain;   /* (the echoes fade out under CAPTURE, ~10 ms)*/
+static float mf_lpw, mf_bpw, mf_hpw, mf_gain;
+
+/* ============================================================ the modulation === */
+/* An overdriven resonant filter (VCF) on one TARGET: a rhythmic LAYER of its own, the KEYS, or the whole MIX. A
+ * Maths-style FUNCTION (rise, fall, curve) sweeps it; every step and ratchet of two 3-step sequencers retriggers it
+ * (from where it is, as Maths does), so it loops in time. SEQ A runs on the clock and moves the cutoff; SEQ B runs
+ * at half speed, picks the layer's note from the chord and accents the FUNCTION. CROSS: each one's step adds
+ * ratchets to the other's. */
+typedef struct {
+    float ic1, ic2;
+} vcf_t;
+static vcf_t vcf[2];
+static svfc_t vcf_c;
+static float vcf_drive, vcf_in, vcf_out, mod_g, mix_comp = 1.0f;
+static uint8_t mod_tgt;
+static struct {
+    float phA, phB, lenA, lenB;
+    int32_t a_i, b_i, a_rat, b_rat, a_k, b_k;
+    float a_val, b_val;
+    float lin, peak;                  /* the FUNCTION: its linear ramp, its peak */
+    int stage;
+    float fn;
+    float lay_note, lay_tgt, lay_ph[3];
+    float beat_ph;
+} md;
+static float bus_l[2][CB];
+static float pk_d, pk_t, pk_e, pk_s, pk_dl[2], pk_rev, pk_gr;   /* peaks for the pictures, per render */
+
+static inline float vcf_run(vcf_t *f, float x)
+{
+    float bp, y;
+    x *= vcf_drive;                    /* the drive: into a soft clip */
+    x = fm_clampf(x, -1.5f, 1.5f);
+    if (fm_fabsf(x) > 1e-5f)           /* (below, the curve is a straight line, and x^3 would underflow) */
+        x = x - x * x * x * (1.0f / 6.75f);
+    else if (fm_fabsf(x) < 1e-15f)
+        x = 0.0f;
+    y = svf_run(&vcf_c, &f->ic1, &f->ic2, x, &bp);
+    f->ic1 = fm_clampf(f->ic1, -2.2f, 2.2f);   /* the resonance saturates instead of running away */
+    f->ic2 = fm_clampf(f->ic2, -2.2f, 2.2f);
+    return y * vcf_out;
+}
+
+static void fn_trigger(float accent)
+{
+    md.stage = 1;                      /* rise from where it is */
+    md.peak = accent;
+    dsp_viz.trigs++;
+}
+
+/* the clock, the sequencers, the FUNCTION: once a control block */
+static void mod_step(float dt)
+{
+    static const float DIVM[5] = {2.0f, 1.0f, 0.5f, 1.0f / 3.0f, 0.25f};
+    float beat = 60.0f / (40.0f + 127.0f * sp[P_TEMPO]), cross = sp[P_CROSS], rise, fall, e, sh;
+    int32_t div = (int32_t)(sp[P_DIV] * 4.99f), fired = 0;
+    const float A[3] = {sp[P_A1], sp[P_A2], sp[P_A3]}, B[3] = {sp[P_B1], sp[P_B2], sp[P_B3]};
+    md.lenA = beat * DIVM[div > 4 ? 4 : div];
+    md.lenB = md.lenA * 2.0f;
+    md.beat_ph += dt / beat;
+    if (md.beat_ph >= 1.0f)
+        md.beat_ph -= 1.0f;
+    dsp_viz.beat = md.beat_ph;
+    /* SEQ B: half speed; its step picks the layer's note and the accent */
+    md.phB += dt;
+    if (md.phB >= md.lenB) {
+        md.phB -= md.lenB;
+        if (md.phB > md.lenB)
+            md.phB = 0.0f;
+        md.b_i = (md.b_i + 1) % 3;
+        md.b_val = B[md.b_i];
+        md.b_rat = 1 + (int32_t)(sp[P_BRAT] * 3.99f + cross * md.a_val * 3.0f);
+        if (md.b_rat > 6)
+            md.b_rat = 6;
+        md.b_k = 0;
+        md.lay_tgt = (float)cp.chord[(int32_t)(md.b_val * 3.99f)];
+        while (md.lay_tgt > 55.0f)
+            md.lay_tgt -= 12.0f;
+        while (md.lay_tgt < 36.0f)
+            md.lay_tgt += 12.0f;
+    }
+    while (md.b_k < md.b_rat && md.phB >= md.lenB * (float)md.b_k / (float)md.b_rat) {
+        md.b_k++;
+        if (!fired) {
+            fn_trigger(0.55f + 0.45f * md.b_val);
+            fired = 1;
+        }
+    }
+    /* SEQ A: on the clock; its step moves the cutoff; its ratchets retrigger the FUNCTION */
+    md.phA += dt;
+    if (md.phA >= md.lenA) {
+        md.phA -= md.lenA;
+        if (md.phA > md.lenA)
+            md.phA = 0.0f;
+        md.a_i = (md.a_i + 1) % 3;
+        md.a_val = A[md.a_i];
+        md.a_rat = 1 + (int32_t)(sp[P_ARAT] * 3.99f + cross * md.b_val * 3.0f);
+        if (md.a_rat > 6)
+            md.a_rat = 6;
+        md.a_k = 0;
+    }
+    while (md.a_k < md.a_rat && md.phA >= md.lenA * (float)md.a_k / (float)md.a_rat) {
+        md.a_k++;
+        if (!fired) {
+            fn_trigger(0.55f + 0.45f * md.b_val);
+            fired = 1;
+        }
+    }
+    /* the FUNCTION: rise and fall, the CURVE bends both (log .. linear .. exp) */
+    rise = 0.002f * fm_exp2f(sp[P_FRISE] * 11.0f);              /* 2 ms .. 4 s */
+    fall = 0.005f * fm_exp2f(sp[P_FFALL] * 10.0f);              /* 5 ms .. 5 s */
+    if (md.stage == 1) {
+        md.lin += dt / rise;
+        if (md.lin >= 1.0f) {
+            md.lin = 1.0f;
+            md.stage = 2;
+        }
+    } else if (md.stage == 2) {
+        md.lin -= dt / fall;
+        if (md.lin <= 0.0f) {
+            md.lin = 0.0f;
+            md.stage = 0;
+        }
+    }
+    e = fm_exp2f((sp[P_FCURVE] - 0.5f) * 3.0f);
+    sh = md.lin > 1e-5f ? fm_powf(md.lin, e) : 0.0f;
+    md.fn = sh * md.peak;
+    dsp_viz.fn = md.fn;
+    dsp_viz.fn_stage = (uint8_t)md.stage;
+    dsp_viz.a_i = (uint8_t)md.a_i;
+    dsp_viz.b_i = (uint8_t)md.b_i;
+    dsp_viz.a_rat = (uint8_t)md.a_rat;
+    dsp_viz.b_rat = (uint8_t)md.b_rat;
+    dsp_viz.a_k = (uint8_t)md.a_k;
+    dsp_viz.b_k = (uint8_t)md.b_k;
+    /* the VCF: CUTOFF 48 Hz .. 9 kHz, the FUNCTION up to 5 octaves over it, SEQ A's step +-1.5 octaves */
+    {
+        float oct = 5.6f + 7.5f * sp[P_VCUT] + sp[P_FDEPTH] * 5.0f * md.fn + (md.a_val - 0.5f) * 3.0f, fc, q;
+        fc = fm_exp2f(fm_clampf(oct, 4.5f, 14.0f));
+        q = 0.7f + 17.0f * sp[P_VRES] * sp[P_VRES];
+        svf_set(&vcf_c, fc, q);
+        dsp_viz.vcf_hz = fc;
+        vcf_drive = 1.0f + 11.0f * sp[P_VDRIVE] * sp[P_VDRIVE];
+        /* level: the soft clip holds peaks near 1, so a harder drive needs less make-up; a sharp resonance more */
+        vcf_out = 1.25f / (0.55f + 0.45f * fm_sqrtf(vcf_drive)) / (1.0f + 0.04f * (q - 0.7f));
+    }
+    /* the target: a change fades the effect out, switches, fades in */
+    {
+        uint8_t want = (uint8_t)(dsp_param[P_VTARGET] / 32u);
+        if (want >= NTARGETS)
+            want = NTARGETS - 1;
+        if (want != mod_tgt) {
+            mod_g -= mod_g * 0.3f;
+            if (mod_g < 0.01f) {
+                mod_tgt = want;
+                mod_g = 0.0f;
+                vcf[0].ic1 = vcf[0].ic2 = vcf[1].ic1 = vcf[1].ic2 = 0.0f;
+            }
+        } else
+            mod_g += ((mod_tgt == TG_OFF ? 0.0f : 1.0f) - mod_g) * 0.3f;
+        dsp_viz.target = mod_tgt;
+        vcf_in = mod_tgt == TG_LAYER ? 1.0f : mod_tgt == TG_KEYS ? 1.6f : 0.9f;
+        mix_comp = mod_tgt == TG_MIX ? 0.55f : 1.0f;   /* (the whole mix driven comes out hotter: back to its level) */
+    }
+    /* the layer's note glides (50 ms) */
+    md.lay_note += (md.lay_tgt - md.lay_note) * fm_minf(dt / 0.05f, 1.0f);
+    dsp_viz.layer_note = md.lay_note;
+}
+
+/* the LAYER: two saws a few cents apart and a sub, at SEQ B's chord tone, its level breathing with the FUNCTION */
+static void layer_render(void)
+{
+    uint32_t i;
+    float f = mtof(md.lay_note), d0 = f * 1.004f * ISR, d1 = f * 0.996f * ISR, d2 = f * 0.5f * ISR, i0 = 1.0f / d0,
+          i1 = 1.0f / d1, i2 = 1.0f / d2, a = 0.35f + 0.65f * md.fn;
+    for (i = 0; i < CB; i++) {
+        float s0 = saw(&md.lay_ph[0], d0, i0), s1 = saw(&md.lay_ph[1], d1, i1), sub = saw(&md.lay_ph[2], d2, i2);
+        bus_l[0][i] = (s0 * 0.7f + s1 * 0.3f + sub * 0.5f) * a * 0.35f;
+        bus_l[1][i] = (s1 * 0.7f + s0 * 0.3f + sub * 0.5f) * a * 0.35f;
+    }
+}   /* (the echoes fade out under CAPTURE, ~10 ms)*/
 
 /* the reverb: 8-line feedback delay network, Hadamard mixed, two lines modulated, shimmer in its loop */
 static const uint32_t FDN_LEN[8] = {1559, 1801, 2063, 2333, 2617, 2903, 3209, 3527};
@@ -413,19 +595,19 @@ static float klim_env, klim_g = 1.0f;            /* the keys' own limiter: their
 #define LIM_THR 0.85f
 #endif
 static const float WORLD_TRIM[NWORLDS] = {   /* measured: each world's atmosphere at -14.5 dB RMS over 400 s */
-    0.9016f /* -0.9 dB */,
-    0.9016f /* -0.9 dB */,
-    0.7413f /* -2.6 dB */,
-    1.1350f /* +1.1 dB */,
-    1.2882f /* +2.2 dB */,
-    1.1350f /* +1.1 dB */,
-    0.7244f /* -2.8 dB */,
-    0.7244f /* -2.8 dB */,
-    0.6457f /* -3.8 dB */,
-    0.7161f /* -2.9 dB */,
-    1.1092f /* +0.9 dB */,
+    0.8222f /* -1.7 dB */,
+    0.8318f /* -1.6 dB */,
+    0.7499f /* -2.5 dB */,
     0.8710f /* -1.2 dB */,
-    1.2162f /* +1.7 dB */
+    1.0715f /* +0.6 dB */,
+    0.9661f /* -0.3 dB */,
+    0.8128f /* -1.8 dB */,
+    0.5623f /* -5.0 dB */,
+    0.4898f /* -6.2 dB */,
+    0.9661f /* -0.3 dB */,
+    0.8128f /* -1.8 dB */,
+    1.0351f /* +0.3 dB */,
+    0.9772f /* -0.2 dB */
 };
 static uint8_t world_cur = 255;
 static uint8_t reroll_seen;
@@ -699,6 +881,7 @@ static void arp_note(int32_t note, uint32_t velu, float gate)
         return;
     voice_start(v, dsp_param[P_ENGINE] % NENGINES, (float)note, vel * (0.6f + 0.4f * frand()), sp[P_TONE], sp[P_CHAR],
                 brand() * pv(P_WIDTH), 1.0f);
+    dsp_viz.arp_count++;
     v->pool = 0;
     v->id = -1000;
     v->hold = (int32_t)(gate * SR);
@@ -941,7 +1124,7 @@ static void events_step(float dt)
     cp.ev_t -= dt;
     if (cp.ev_t > 0.0f)
         return;
-    rate = 0.67f * dens * dens + 0.03f;            /* events a second: 2 a minute .. 40 a minute */
+    rate = 0.22f * dens * dens + 0.02f;            /* events a second: 1 a minute .. 14 a minute: room for the keys */
     cp.ev_t = -fm_logf(0.02f + 0.98f * frand()) / rate;
     {
         int32_t n, deg;
@@ -957,8 +1140,8 @@ static void events_step(float dt)
         while (n > w->ev_hi)
             n -= 12;
         event_note(n, w->ev_engine, 0.3f + 0.6f * frand(), 2.0f + 4.0f * frand());
-        if (frand() < 0.25f + 0.3f * dens) {        /* and sometimes a phrase follows */
-            cp.phrase_left = 1 + irand(4);
+        if (frand() < 0.08f + 0.15f * dens) {       /* and now and then a short phrase follows */
+            cp.phrase_left = 1 + irand(2);
             cp.phrase_deg = cp.deg + irand(w->nsc);
             cp.phrase_t = 0.3f + 0.6f * frand();
         }
@@ -1073,8 +1256,9 @@ static void score_enter(void)
     sc.inten = 0.2f;
     theme_make();
     pulse_make();
-    sc.theme_t = 20.0f + 20.0f * frand();
+    sc.theme_t = 45.0f + 40.0f * frand();   /* (the world opens with drones alone) */
     sc.th_n = 0;
+    sc.pulse_arc = (uint8_t)(frand() < 0.45f);
     sc.pulse_g = 0.0f;
     sc.pulse_on = 0;
     sc.pulse_t = 0.0f;
@@ -1106,6 +1290,7 @@ static void score_step(float dt)
         arc_new();
         if (frand() < 0.5f)            /* a new arc: often a new theme too */
             theme_make();
+        sc.pulse_arc = (uint8_t)(frand() < 0.45f);
         if (frand() < 0.4f)            /* and sometimes the world's other mode and texture */
             want_variant = (uint8_t)!cur_variant;
     }
@@ -1146,7 +1331,7 @@ static void score_step(float dt)
             n = into(deg_note(d), w->ev_lo, w->ev_hi);
             {
                 int kind = eng_kind(s->theme_eng);  /* sung, rung, or struck */
-                score_note(n, s->theme_eng, 0.45f + 0.3f * sc.inten, kind == 1 ? 0.4f : 0.003f, 2.5f,
+                score_note(n, s->theme_eng, 0.32f + 0.2f * sc.inten, kind == 1 ? 0.4f : 0.003f, 2.5f,
                            kind == 1 ? 0.7f : kind == 2 ? 1.0f : 0.0f, kind == 2 ? 3.0f : 2.5f,
                            sc.theme_dur[i] * (kind == 2 ? 2.5f : 1.1f), brand() * 0.4f);
             }
@@ -1158,19 +1343,19 @@ static void score_step(float dt)
         sc.theme_t -= dt * (0.4f + 1.2f * sc.inten) * (0.3f + sp[P_DENSITY]);
         if (sc.theme_t <= 0.0f) {
             sc.th_i = 0;
-            sc.th_n = frand() < 0.4f ? 3 + irand(THEME_N - 3) : THEME_N;   /* whole, or a fragment */
+            sc.th_n = frand() < 0.8f ? 3 + irand(2) : THEME_N;   /* mostly a fragment, now and then whole */
             sc.th_base = cp.deg;
             sc.th_next = 0.0f;
-            sc.theme_t = 30.0f + 40.0f * frand();
+            sc.theme_t = 70.0f + 80.0f * frand();
         }
     }
     /* the pulse: in with the rise, out as it fades */
     if (s->pulse_lvl) {
         if (s->tanpura)
             sc.pulse_on = 1;
-        else if (!sc.pulse_on && sc.inten > 0.55f)
+        else if (!sc.pulse_on && sc.inten > 0.88f && sc.pulse_arc)   /* (only at some arcs' peaks: the keys' room) */
             sc.pulse_on = 1;
-        else if (sc.pulse_on && sc.inten < 0.45f)
+        else if (sc.pulse_on && sc.inten < 0.7f)
             sc.pulse_on = 0;
         sc.pulse_g += ((sc.pulse_on ? 1.0f : 0.0f) - sc.pulse_g) * fm_minf(dt * 0.15f, 1.0f);
         sc.pulse_t -= dt;
@@ -1178,9 +1363,9 @@ static void score_step(float dt)
             float step = 30.0f / (float)s->pulse_bpm;                      /* an eighth */
             int32_t v = sc.pulse[sc.pulse_i & 7];
             sc.pulse_t += step * (sc.pulse_i & 1 ? 0.94f : 1.06f);          /* a breath of swing */
-            if (v >= 0 && sc.pulse_g > 0.05f && sp[P_DENSITY] > 0.02f) {
+            if (v >= 0 && sc.pulse_g > 0.05f && sp[P_DENSITY] > 0.02f && (s->tanpura || !(sc.pulse_i & 1))) {   /* (quarters) */
                 int32_t n = into(cp.chord[v & 3] + (v >= 4 ? 12 : 0), s->pulse_lo, s->pulse_lo + 19);
-                float vel = (s->tanpura ? 0.6f : (sc.pulse_i & 7) == 0 ? 0.75f : 0.55f) * (float)s->pulse_lvl * (1.0f / 127.0f) *
+                float vel = (s->tanpura ? 0.6f : (sc.pulse_i & 7) == 0 ? 0.5f : 0.36f) * (float)s->pulse_lvl * (1.0f / 127.0f) *
                             sc.pulse_g;
                 if (eng_kind(s->pulse_eng) == 2)  /* (it rings by itself: held, then let go) */
                     score_note(n, s->pulse_eng, vel, 0.002f, 1.0f, 1.0f, 1.2f, s->tanpura ? 2.6f : 0.6f,
@@ -2027,6 +2212,7 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             lfo_ph[0] -= 1.0f;
         composer_step(dt);
         arp_step(dt);
+        mod_step(dt);
         drones_control(dt, bright, glide);
         texture_control(dt, bright);
         /* the levels: squared knobs */
@@ -2102,6 +2288,8 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         for (i = 0; i < CB; i++)
             sym_in[i] = 0.0f;
+        if (mod_tgt == TG_LAYER && mod_g > 0.0005f)
+            layer_render();
         {
             uint32_t act = 0;
             for (k = 0; k < NV; k++)
@@ -2233,6 +2421,10 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 ch_ph[0] -= 1.0f;
             if (ch_ph[1] >= 1.0f)
                 ch_ph[1] -= 1.0f;
+            if (mod_g > 0.0005f && mod_tgt == TG_KEYS) {   /* the VCF on the keys: before their limiter */
+                kl += (vcf_run(&vcf[0], kl * vcf_in) - kl) * mod_g;
+                kr += (vcf_run(&vcf[1], kr * vcf_in) - kr) * mod_g;
+            }
             {
                 float kp = fm_maxf(fm_fabsf(kl), fm_fabsf(kr)), kg;
                 klim_env += (kp - klim_env) * (kp > klim_env ? 0.5f : 0.0003f);
@@ -2241,8 +2433,21 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 kl *= klim_g;
                 kr *= klim_g;
             }
+            if (mod_g > 0.0005f && mod_tgt == TG_LAYER) {   /* the VCF on its own layer */
+                float lg = sp[P_LAYER] * sp[P_LAYER] * mod_g * atmos_g;
+                el += vcf_run(&vcf[0], bus_l[0][i]) * lg;
+                er += vcf_run(&vcf[1], bus_l[1][i]) * lg;
+            }
             L = kl * dry_k + (el + dl + tl + bus_s[i]) * dry;     /* (the dry mix: dry gains here, width below) */
             R = kr * dry_k + (er + drr + tr + bus_s[i]) * dry;
+            if (((done + i) & 1u) == 0u) {   /* (the keys' waveform, for the VOICE page) */
+                dsp_viz.scope[dsp_viz.scope_w % VIZ_SCOPE] = (kl + kr) * 0.5f;
+                dsp_viz.scope_w++;
+            }
+            pk_d = fm_maxf(pk_d, fm_fabsf(dl));
+            pk_t = fm_maxf(pk_t, fm_fabsf(tl));
+            pk_e = fm_maxf(pk_e, fm_fabsf(el));
+            pk_s = fm_maxf(pk_s, fm_fabsf(bus_s[i]));
             /* tape delay: ping-pong, wow and flutter, darkened and saturated each repeat */
             {
                 float tgt = dtime, rp, fr, yl, yr, inl, inr, wl, wr;
@@ -2478,8 +2683,16 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             /* stereo width on the dry, then the mix */
             mid = (L + R) * 0.5f;
             side = (L - R) * 0.5f * (0.3f + 0.9f * width);
+            pk_dl[0] = fm_maxf(pk_dl[0], fm_fabsf(dlo[0]));
+            pk_dl[1] = fm_maxf(pk_dl[1], fm_fabsf(dlo[1]));
+            pk_rev = fm_maxf(pk_rev, fm_fabsf(rl * wet));
+            pk_gr = fm_maxf(pk_gr, fm_fabsf(gl_out));
             L = (mid + side + rl * wet + dlo[0] * 0.8f + gl_out) * OUT_MAKEUP;
             R = (mid - side + rr * wet + dlo[1] * 0.8f + gr_out) * OUT_MAKEUP;
+            if (mod_tgt == TG_MIX && mod_g > 0.0005f) {
+                L += (vcf_run(&vcf[0], L * vcf_in) * mix_comp - L) * mod_g;
+                R += (vcf_run(&vcf[1], R * vcf_in) * mix_comp - R) * mod_g;
+            }
             /* the dive */
             if (mf_d > 0.0f) {
                 float b0, b1, l0 = svf_run(&mf_c, &mf_ic[0][0], &mf_ic[0][1], L, &b0),
@@ -2546,6 +2759,10 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lim_env = fm_flush(lim_env);
         klim_env = fm_flush(klim_env);
         for (k = 0; k < 2u; k++) {
+            vcf[k].ic1 = fm_flush(vcf[k].ic1);
+            vcf[k].ic2 = fm_flush(vcf[k].ic2);
+        }
+        for (k = 0; k < 2u; k++) {
             mf_ic[k][0] = fm_flush(mf_ic[k][0]);
             mf_ic[k][1] = fm_flush(mf_ic[k][1]);
         }
@@ -2556,5 +2773,34 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         done += m;
     }
     dsp_viz.samples += n;
+    {                                  /* the pictures' numbers */
+        int32_t k2;
+        float pk[4];
+        pk[0] = pk_d;
+        pk[1] = pk_t;
+        pk[2] = pk_e;
+        pk[3] = pk_s;
+        for (k2 = 0; k2 < 4; k2++)
+            dsp_viz.lv[k2] = fm_maxf(dsp_viz.lv[k2] * 0.9f, pk[k2]);
+        dsp_viz.dly[0] = fm_maxf(dsp_viz.dly[0] * 0.9f, pk_dl[0]);
+        dsp_viz.dly[1] = fm_maxf(dsp_viz.dly[1] * 0.9f, pk_dl[1]);
+        dsp_viz.rev = fm_maxf(dsp_viz.rev * 0.95f, pk_rev);
+        dsp_viz.grain_lv = fm_maxf(dsp_viz.grain_lv * 0.9f, pk_gr);
+        pk_d = pk_t = pk_e = pk_s = pk_dl[0] = pk_dl[1] = pk_rev = pk_gr = 0.0f;
+        for (k2 = 0; k2 < 4; k2++)
+            dsp_viz.lv[k2] = fm_flush(dsp_viz.lv[k2] < 1e-6f ? 0.0f : dsp_viz.lv[k2]);
+        dsp_viz.dly[0] = dsp_viz.dly[0] < 1e-6f ? 0.0f : dsp_viz.dly[0];
+        dsp_viz.dly[1] = dsp_viz.dly[1] < 1e-6f ? 0.0f : dsp_viz.dly[1];
+        dsp_viz.rev = dsp_viz.rev < 1e-6f ? 0.0f : dsp_viz.rev;
+        dsp_viz.grain_lv = dsp_viz.grain_lv < 1e-6f ? 0.0f : dsp_viz.grain_lv;
+        for (k2 = 0; k2 < NGR; k2++) {
+            dsp_viz.gpos[k2] = grn[k2].pos * (1.0f / (float)DL_N);
+            dsp_viz.gage[k2] = grn[k2].on ? grn[k2].age * grn[k2].ilen : -1.0f;
+            dsp_viz.gdir[k2] = (int8_t)(grn[k2].inc < 0.0f ? -1 : grn[k2].inc > 1.5f ? 2 : grn[k2].inc < 0.75f ? 0 : 1);
+        }
+        dsp_viz.lfo = sin_t(lfo_ph[0]);
+        for (k2 = 0; k2 < 16; k2++)
+            dsp_viz.held[k2] = (int8_t)(k2 < nheld ? held_note[k2] : -1);
+    }
     dsp_viz.peak = dsp_viz.peak > 1e-6f ? dsp_viz.peak * 0.97f : 0.0f;
 }

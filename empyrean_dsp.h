@@ -21,6 +21,11 @@ enum {
     P_ARATE, P_ASPREAD, P_AGATE, P_ACHANCE,      /* BLOOM  : the generative arpeggio on held keys  */
     P_GAMT, P_GSIZE, P_GSPRAY, P_GPITCH,         /* GRAIN  : a cloud of grains from the tape's memory */
     P_FCUT, P_FRES, P_FGLIDE, P_FTYPE,           /* FILTER : the dive on SAVE, over the whole world */
+    P_VCUT, P_VRES, P_VDRIVE, P_VTARGET,         /* VCF    : the driven filter, and what it acts on   */
+    P_FRISE, P_FFALL, P_FCURVE, P_FDEPTH,        /* FUNCTION: the looping AD that sweeps it          */
+    P_A1, P_A2, P_A3, P_ARAT,                    /* SEQ A  : three steps (cutoff), ratchets          */
+    P_B1, P_B2, P_B3, P_BRAT,                    /* SEQ B  : three steps (note, accent), ratchets    */
+    P_TEMPO, P_DIV, P_CROSS, P_LAYER,            /* CLOCK  : tempo, division, A<->B, the layer      */
     NPARAM
 };
 
@@ -28,6 +33,9 @@ enum { ENG_PAD, ENG_GLASS, ENG_CHOIR, ENG_BOWED, ENG_PLUCK, ENG_TINES,
        ENG_VIOLIN, ENG_SITAR, ENG_SAX, ENG_DIDGE, ENG_BOWL, ENG_HANDPAN, ENG_SHAKU, ENG_KALIMBA,
        NENGINES, ENG_BOOM = NENGINES, ENG_BRAAM };
 enum { TX_WIND, TX_RAIN, TX_EMBER, TX_AIR, TX_SEA, TX_DEEP, NTEXTURES };
+enum { TG_OFF, TG_LAYER, TG_KEYS, TG_MIX, NTARGETS };   /* what the VCF acts on (P_VTARGET / 32) */
+extern const char *const TARGET_NAME[NTARGETS];
+extern const char *const DIV_NAME[5];
 
 #define NWORLDS 13
 
@@ -99,6 +107,25 @@ typedef struct {
     int8_t key_note[8];
     float key_env[8];
     uint32_t samples;
+    /* for the pages' pictures */
+    float fn;                    /* the FUNCTION's level, 0..1 */
+    uint8_t fn_stage;            /* 0 rest 1 rise 2 fall */
+    uint8_t a_i, b_i, a_rat, b_rat, a_k, b_k;   /* the sequencers: step, ratchets this step, fired so far */
+    uint32_t trigs;              /* the FUNCTION's triggers, counted */
+    float vcf_hz;                /* the VCF's cutoff now */
+    uint8_t target;              /* what it acts on now */
+    float layer_note;
+    float beat;                  /* 0..1 within the beat */
+#define VIZ_SCOPE 120
+    float scope[VIZ_SCOPE];      /* the keys, every 2nd sample */
+    uint32_t scope_w;
+    float lv[4];                 /* drone, texture, events, sub: peaks */
+    float dly[2], rev, grain_lv; /* the delay's two sides, the reverb, the grains: peaks */
+    float gpos[8], gage[8];      /* grains: where in the tape (0..1), how far through (0..1, < 0 off) */
+    int8_t gdir[8];
+    float lfo;                   /* the MOTION LFO, -1..1 */
+    uint32_t arp_count;
+    int8_t held[16];             /* BLOOM's held notes, -1 none */
 } dsp_viz_t;
 extern dsp_viz_t dsp_viz;
 

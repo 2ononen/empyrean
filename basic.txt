@@ -66,10 +66,23 @@ tap SEL
 expect lock 1
 tap OCT+
 expect octave 1
-# SEQ: a new chord; held a second: a mutation
+# SEQ: the modulation pages in turn; held a second: a new chord; held on to 3 s: a mutation
 tap SEQ
+expect page 10
+tap SEQ
+expect page 11
+tap SEQ
+tap SEQ
+tap SEQ
+expect page 14
+tap SEQ
+expect page 10
 press SEQ
 wait 1200
+release SEQ
+expect page 10
+press SEQ
+wait 3200
 release SEQ
 # PLAY: the atmosphere fades and returns
 tap PLAY

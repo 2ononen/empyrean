@@ -10,7 +10,7 @@
  *   FX    ECHOES / HALL / GRAIN (press again)                         GLO      ATMOS   drone, texture, events, sub
  *   ARP   BLOOM on / off: held keys seed a generative arpeggio (its page: rate, spread, gate, chance)
  *   PLAY  the atmosphere on / off (fades)    REC  FREEZE the reverb; held: CAPTURE the grains    SEL  scale LOCK
- *   SEQ   a new chord now; held 1 s: MUTATE the world's atmosphere
+ *   SEQ   the modulation pages in turn: VCF, FUNCTION, SEQ A, SEQ B, CLOCK; held 1 s: a new chord; 3 s: MUTATE
  *   SAVE  the FILTER dive (its page: cutoff, reso, glide, type); held 1.5 s: save; held on to 4 s: the factory settings
  *   OCT- / OCT+  the keys' octave
  * The keys: with LOCK on, the white keys walk the world's scale from its key, the black keys play the chord the
@@ -22,7 +22,7 @@
 #include "dsp/empyrean_dsp.h"
 
 #define SET_MAGIC 0x454D5031u            /* "EMP1" */
-#define SET_VERSION 4u               /* (2: the GRAIN page's knobs; 3: the FILTER page's; 4: thirteen worlds, 14 engines) */
+#define SET_VERSION 5u               /* (2: GRAIN's knobs; 3: FILTER's; 4: thirteen worlds, 14 engines; 5: the modulation) */
 typedef struct {
     uint32_t magic;
     uint8_t version, world, lock, bloom;
@@ -34,17 +34,20 @@ static settings_t set;
 static uint8_t set_dirty;
 
 /* ------------------------------------------------------------------ pages --- */
-enum { PG_PERFORM, PG_VOICE, PG_ENV, PG_MOTION, PG_ECHOES, PG_HALL, PG_ATMOS, PG_BLOOM, PG_GRAIN, PG_FILTER, NPAGES };
+enum { PG_PERFORM, PG_VOICE, PG_ENV, PG_MOTION, PG_ECHOES, PG_HALL, PG_ATMOS, PG_BLOOM, PG_GRAIN, PG_FILTER,
+       PG_VCF, PG_FUNC, PG_SEQA, PG_SEQB, PG_CLOCK, NPAGES };
 static const char *const PAGE_NAME[NPAGES] = {"PERFORM", "VOICE", "ENVELOPE", "MOTION", "ECHOES", "HALL", "ATMOS", "BLOOM",
-                                              "GRAIN", "FILTER"};
+                                              "GRAIN", "FILTER", "VCF", "FUNCTION", "SEQ A", "SEQ B", "CLOCK"};
 static const char *const PARAM_NAME[NPARAM] = {
     "EVOLVE", "DENSITY", "BRIGHT", "SPACE", "ENGINE", "TONE", "CHAR", "LEVEL",
     "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "DRIFT", "MOTION", "RATE", "WIDTH",
     "SHIMMR", "DELAY", "TIME", "FEEDBK", "SIZE", "DAMP", "CHORUS", "TAPE",
     "DRONE", "TEXTURE", "EVENTS", "SUB", "RATE", "SPREAD", "GATE", "CHANCE", "AMOUNT", "SIZE", "SPRAY", "PITCH",
-    "CUTOFF", "RESO", "GLIDE", "TYPE"};
+    "CUTOFF", "RESO", "GLIDE", "TYPE", "CUTOFF", "RESO", "DRIVE", "TARGET", "RISE", "FALL", "CURVE", "DEPTH",
+    "STEP 1", "STEP 2", "STEP 3", "RATCH", "STEP 1", "STEP 2", "STEP 3", "RATCH", "TEMPO", "DIV", "CROSS", "LAYER"};
 /* the button that opens each page (B_FX opens ECHOES, then HALL, then GRAIN) */
-static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_FX, B_GLO, B_ARP, B_FX, B_SAVE};
+static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_FX, B_GLO, B_ARP, B_FX, B_SAVE,
+                                         B_SEQ, B_SEQ, B_SEQ, B_SEQ, B_SEQ};
 /* the world's sky colour, and its palette (gfx.c: 0 green 1 amber 2 cyan 3 red 4 mono) */
 static const uint8_t SKY_RGB[NWORLDS][3] = {
     {90, 230, 200}, {120, 220, 150}, {255, 190, 110}, {200, 215, 235}, {90, 190, 255},
@@ -59,6 +62,7 @@ static struct {
     int8_t key_note[NKEYS];              /* what each held key plays (its note off and its MIDI) */
     uint8_t prs[NKEYS];
     uint32_t seq_t, save_t, rec_t;       /* SEQ / SAVE / REC went down (0: not held, or the hold acted) */
+    uint8_t seq_stage;                   /* SEQ held: 1 a new chord at 1 s (3 s: mutate) */
     uint8_t save_stage;                  /* SAVE held: 1 saved at 1.5 s (4 s: the factory settings) */
     uint32_t turned_at[4];
     uint32_t last_turn[NE];
@@ -116,11 +120,78 @@ static void secs_text(float s, char *b)  /* 12MS, 1.4S, 24S */
 }
 
 /* a parameter's value as the screen shows it: units where they mean something */
+static void hz_text(int32_t hz, char *b)
+{
+    b[0] = 0;
+    if (hz >= 1000) {
+        char t[4];
+        int_text(hz / 1000, b);
+        text_cat(b, ".");
+        int_text(hz / 100 % 10, t);
+        text_cat(b, t);
+        text_cat(b, "K");
+    } else
+        int_text(hz, b);
+}
+
 static void value_text(uint32_t p, uint32_t v, char *b)
 {
+    static const char *const TONE[4] = {"ROOT", "3RD", "5TH", "7TH"};
     float x = (float)v * (1.0f / 127.0f);
     b[0] = 0;
     switch (p) {
+    case P_VCUT:
+        hz_text((int32_t)fm_exp2f(5.6f + 7.5f * x), b);
+        break;
+    case P_VTARGET:
+        text_cat(b, TARGET_NAME[v / 32u < NTARGETS ? v / 32u : NTARGETS - 1u]);
+        break;
+    case P_FRISE:
+        secs_text(0.002f * fm_exp2f(x * 11.0f), b);
+        break;
+    case P_FFALL:
+        secs_text(0.005f * fm_exp2f(x * 10.0f), b);
+        break;
+    case P_FCURVE:
+        text_cat(b, x < 0.4f ? "LOG" : x <= 0.6f ? "LIN" : "EXP");
+        break;
+    case P_FDEPTH: {
+        int32_t d = (int32_t)(x * 50.0f + 0.5f);
+        char t[4];
+        int_text(d / 10, b);
+        text_cat(b, ".");
+        int_text(d % 10, t);
+        text_cat(b, t);
+        text_cat(b, "OCT");
+        break;
+    }
+    case P_A1:
+    case P_A2:
+    case P_A3: {                         /* the step's cutoff offset, in semitones */
+        int32_t st = (int32_t)((x - 0.5f) * 36.0f + (x >= 0.5f ? 0.5f : -0.5f));
+        if (st > 0)
+            text_cat(b, "+");
+        int_text(st, b + (st > 0));
+        text_cat(b, " ST");
+        break;
+    }
+    case P_B1:
+    case P_B2:
+    case P_B3:
+        text_cat(b, TONE[(uint32_t)(x * 3.99f)]);
+        break;
+    case P_ARAT:
+    case P_BRAT:
+        text_cat(b, "X");
+        int_text(1 + (int32_t)(x * 3.99f), b + 1);
+        break;
+    case P_TEMPO:
+        int_text(40 + (int32_t)v, b);
+        text_cat(b, " BPM");
+        break;
+    case P_DIV:
+        text_cat(b, DIV_NAME[(uint32_t)(x * 4.99f)]);
+        break;
     case P_ENGINE:
         text_cat(b, ENGINE_NAME[v % NENGINES]);
         break;
@@ -152,21 +223,9 @@ static void value_text(uint32_t p, uint32_t v, char *b)
     case P_GSIZE:
         secs_text(0.02f + 0.2f * x * x, b);
         break;
-    case P_FCUT: {                       /* where the dive goes: Hz */
-        int32_t hz = (int32_t)fm_exp2f(5.9f + 7.65f * x);
-        if (hz >= 1000) {
-            int_text(hz / 1000, b);
-            text_cat(b, ".");
-            {
-                char t[4];
-                int_text(hz / 100 % 10, t);
-                text_cat(b, t);
-            }
-            text_cat(b, "K");
-        } else
-            int_text(hz, b);
+    case P_FCUT:                         /* where the dive goes: Hz */
+        hz_text((int32_t)fm_exp2f(5.9f + 7.65f * x), b);
         break;
-    }
     case P_FGLIDE:
         secs_text(0.05f * fm_exp2f(x * 7.3f), b);
         break;
@@ -515,7 +574,8 @@ static void input(void)
             app_say("SCALE LOCK", set.lock ? "ON" : "OFF");
             break;
         case B_SEQ:
-            ui.seq_t = now;                  /* on release: a new chord; held: mutate */
+            ui.seq_t = now;                  /* on release: the next modulation page; held: a new chord, mutate */
+            ui.seq_stage = 0;
             break;
         case B_SAVE:
             ui.save_t = now;                 /* on release: the dive; held: save (1.5 s), factory (4 s) */
@@ -539,16 +599,21 @@ static void input(void)
             break;
         }
     }
-    if (ui.seq_t) {                          /* SEQ: tap a new chord, hold a mutation */
+    if (ui.seq_t) {                          /* SEQ: tap the modulation pages, hold a new chord, hold on a mutation */
         if (btn >> B_SEQ & 1u) {
-            if (now - ui.seq_t >= 1000u) {
+            if (ui.seq_stage == 0 && now - ui.seq_t >= 1000u) {
+                ui.seq_stage = 1;
+                dsp_ctl.reroll++;
+                app_say("NEW CHORD", "");
+            } else if (ui.seq_stage == 1 && now - ui.seq_t >= 3000u) {
+                ui.seq_stage = 2;
                 ui.seq_t = 0;
                 mutate();
             }
         } else {
+            if (ui.seq_stage == 0)
+                page_go(ui.page >= PG_VCF && ui.page < PG_CLOCK ? ui.page + 1u : PG_VCF);
             ui.seq_t = 0;
-            dsp_ctl.reroll++;
-            app_say("NEW CHORD", "");
         }
     }
     if (ui.rec_t) {                          /* REC: tap FREEZE the reverb, hold CAPTURE the grains' tape */
@@ -701,88 +766,405 @@ static void draw_head(void)
     cv_blit(0, 0);
 }
 
-/* the sky: 240 x 120, drawn in two strips. Stars twinkle; each drone is a slow ribbon at its pitch, as bright as it
- * breathes; events rise as sparks where they were panned; the keys' voices are columns of light */
-#define NSTARS 40
+/* the screen below the header: the world's SKY (60 px) over the page's PICTURE (60 px), both alive.
+ * The sky: stars twinkle; each drone is a slow ribbon at its pitch, as bright as it breathes; events rise as sparks
+ * where they were panned; the keys' voices are columns of light. */
+#define NSTARS 24
+#define SKY_H 60
+#define PIC_H 60
 static uint8_t star_x[NSTARS], star_y[NSTARS], star_ph[NSTARS];
 static float sin_tab_ui(float ph) { return fm_sin_turns(ph); }
-static int32_t pitch_y(float n) { return clamp((int32_t)(119.0f - (n - 24.0f) * (120.0f / 76.0f)), 2, 117); }
+static float cos_turns(float ph) { return fm_sin_turns(ph + 0.25f); }
+static int32_t pitch_y(float n) { return clamp((int32_t)(58.0f - (n - 24.0f) * (56.0f / 76.0f)), 2, 57); }
 
 static void draw_sky(void)
 {
-    uint32_t now = plat_ms(), band, i, w = dsp_viz.world % NWORLDS;
+    uint32_t now = plat_ms(), i, w = dsp_viz.world % NWORLDS;
     float t = (float)now * 0.001f, atm = dsp_viz.atmos;
     for (i = 0; i < VIZ_EV; i++)             /* events seen first now: their time */
         if (dsp_viz.ev_seq[i] != ui.ev_seen[i]) {
             ui.ev_seen[i] = dsp_viz.ev_seq[i];
             ui.ev_at[i] = now;
         }
-    for (band = 0; band < 2u; band++) {
-        int32_t y0 = (int32_t)band * 60;
-        cv_begin(240, 60, C_BLACK);
-        for (i = 0; i < NSTARS; i++) {       /* stars */
-            int32_t y = (int32_t)star_y[i] - y0;
-            if (y >= 0 && y < 60) {
-                float b = (0.1f + 0.15f * dsp_viz.intensity) + 0.25f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) +
-                                                                    (float)star_ph[i] * 0.01f));
-                cv_pset(star_x[i], y, grey(b * (0.4f + 0.6f * atm)));
-            }
-        }
-        for (i = 0; i < 4u; i++) {           /* drones: ribbons */
-            float lvl = dsp_viz.drone_lvl[i] * atm * (float)set.p[set.world][P_DRONE] * (1.0f / 100.0f),
-                  yb = (float)pitch_y(dsp_viz.drone_note[i]);
-            int32_t x;
-            if (lvl < 0.02f)
-                continue;
-            for (x = 0; x < 240; x += 2) {
-                float wv = sin_tab_ui((float)x * 0.006f + t * (0.05f + 0.02f * (float)i) + (float)i * 0.25f);
-                int32_t y = (int32_t)(yb + wv * (3.0f + 4.0f * dsp_viz.swell)) - y0;
-                float edge = sin_tab_ui((float)x * (0.5f / 240.0f));   /* fades at the screen's ends */
-                if (y >= -1 && y < 61) {
-                    float b = (0.3f + 0.7f * lvl) * edge * (0.7f + 0.3f * dsp_viz.swell);
-                    uint16_t c = sky_col(w, b);
-                    cv_pset(x, y, c);
-                    cv_pset(x + 1, y, c);
-                    cv_pset(x, y - 1, sky_col(w, b * 0.35f));
-                    cv_pset(x, y + 1, sky_col(w, b * 0.35f));
-                }
-            }
-        }
-        for (i = 0; i < VIZ_EV; i++) {       /* events: sparks that rise and fade over 4 s */
-            uint32_t age = now - ui.ev_at[i];
-            float a, b;
-            int32_t x, y;
-            if (!ui.ev_at[i] || age > 4000u)
-                continue;
-            a = (float)age * (1.0f / 4000.0f);
-            b = (1.0f - a) * (1.0f - a);
-            x = 120 + (int32_t)(dsp_viz.ev_pan[i] * 105.0f);
-            y = pitch_y((float)dsp_viz.ev_note[i]) - (int32_t)(a * 18.0f) - y0;
-            cv_pset(x, y, grey(b));
-            cv_pset(x - 1, y, sky_col(w, b * 0.8f));
-            cv_pset(x + 1, y, sky_col(w, b * 0.8f));
-            cv_pset(x, y - 1, sky_col(w, b * 0.8f));
-            cv_pset(x, y + 1, sky_col(w, b * 0.8f));
-            if (age < 300u)
-                cv_rect(x - 2, y - 2, 5, 5, sky_col(w, 0.5f * (1.0f - (float)age * (1.0f / 300.0f))));
-        }
-        for (i = 0; i < 8u; i++) {           /* the keys' voices: columns of light */
-            float env;
-            int32_t x, top;
-            if (!(dsp_viz.key_active >> i & 1u))
-                continue;
-            env = fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f);
-            x = clamp(((int32_t)dsp_viz.key_note[i] - 28) * 3, 1, 236);
-            top = pitch_y((float)dsp_viz.key_note[i]) - y0;
-            cv_rect(x, top, 3, 120 - y0 - top, sky_col(w, 0.25f * env));
-            cv_rect(x, top, 3, 3, grey(0.4f + 0.6f * env));
-        }
-        if (band == 1u) {                    /* the output level, a hairline along the foot */
-            int32_t lw = clamp((int32_t)(dsp_viz.peak * 240.0f), 0, 240);
-            cv_rect(0, 59, lw, 1, dsp_viz.gr < 0.8f ? C_WHITE : sky_col(w, 0.6f));
-        }
-        cv_blit(0, 40u + band * 60u);
+    cv_begin(240, SKY_H, C_BLACK);
+    for (i = 0; i < NSTARS; i++) {           /* stars */
+        float b = (0.1f + 0.15f * dsp_viz.intensity) +
+                  0.25f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) + (float)star_ph[i] * 0.01f));
+        cv_pset(star_x[i], star_y[i], grey(b * (0.4f + 0.6f * atm)));
     }
+    for (i = 0; i < 4u; i++) {               /* drones: ribbons */
+        float lvl = dsp_viz.drone_lvl[i] * atm * (float)set.p[set.world][P_DRONE] * (1.0f / 100.0f),
+              yb = (float)pitch_y(dsp_viz.drone_note[i]);
+        int32_t x;
+        if (lvl < 0.02f)
+            continue;
+        for (x = 0; x < 240; x += 2) {
+            float wv = sin_tab_ui((float)x * 0.006f + t * (0.05f + 0.02f * (float)i) + (float)i * 0.25f);
+            int32_t y = (int32_t)(yb + wv * (2.0f + 2.5f * dsp_viz.swell));
+            float edge = sin_tab_ui((float)x * (0.5f / 240.0f));       /* fades at the screen's ends */
+            float b = (0.3f + 0.7f * lvl) * edge * (0.7f + 0.3f * dsp_viz.swell);
+            uint16_t c = sky_col(w, b);
+            cv_pset(x, y, c);
+            cv_pset(x + 1, y, c);
+            cv_pset(x, y - 1, sky_col(w, b * 0.35f));
+            cv_pset(x, y + 1, sky_col(w, b * 0.35f));
+        }
+    }
+    for (i = 0; i < VIZ_EV; i++) {           /* events: sparks that rise and fade over 4 s */
+        uint32_t age = now - ui.ev_at[i];
+        float a, b;
+        int32_t x, y;
+        if (!ui.ev_at[i] || age > 4000u)
+            continue;
+        a = (float)age * (1.0f / 4000.0f);
+        b = (1.0f - a) * (1.0f - a);
+        x = 120 + (int32_t)(dsp_viz.ev_pan[i] * 105.0f);
+        y = pitch_y((float)dsp_viz.ev_note[i]) - (int32_t)(a * 10.0f);
+        cv_pset(x, y, grey(b));
+        cv_pset(x - 1, y, sky_col(w, b * 0.8f));
+        cv_pset(x + 1, y, sky_col(w, b * 0.8f));
+        cv_pset(x, y - 1, sky_col(w, b * 0.8f));
+        cv_pset(x, y + 1, sky_col(w, b * 0.8f));
+        if (age < 300u)
+            cv_rect(x - 2, y - 2, 5, 5, sky_col(w, 0.5f * (1.0f - (float)age * (1.0f / 300.0f))));
+    }
+    for (i = 0; i < 8u; i++) {               /* the keys' voices: columns of light */
+        float env;
+        int32_t x, top;
+        if (!(dsp_viz.key_active >> i & 1u))
+            continue;
+        env = fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f);
+        x = clamp(((int32_t)dsp_viz.key_note[i] - 28) * 3, 1, 236);
+        top = pitch_y((float)dsp_viz.key_note[i]);
+        cv_rect(x, top, 3, SKY_H - top, sky_col(w, 0.25f * env));
+        cv_rect(x, top, 3, 3, grey(0.4f + 0.6f * env));
+    }
+    {                                        /* the output level, a hairline along the foot */
+        int32_t lw = clamp((int32_t)(dsp_viz.peak * 240.0f), 0, 240);
+        cv_rect(0, SKY_H - 1, lw, 1, dsp_viz.gr < 0.8f ? C_WHITE : sky_col(w, 0.6f));
+    }
+    cv_blit(0, 40u);
+}
+
+/* ------------------------------------------------------ the pages' pictures --- */
+#define HIST 120
+static struct {
+    float fn[HIST], intens[HIST];
+    uint8_t trig[HIST];
+    uint32_t w, iw, last_trigs, last_arp, arp_at, intens_t, fn_t;
+    uint32_t a_at, b_at;
+    uint8_t a_last, b_last, ak_last, bk_last;
+} pic;
+
+static uint16_t mix_col(uint16_t a, uint16_t b, float t)          /* two RGB565 colours, blended */
+{
+    int32_t ra = a >> 11, ga = a >> 5 & 63, ba = a & 31, rb = b >> 11, gb = b >> 5 & 63, bb = b & 31;
+    t = fm_clampf(t, 0.0f, 1.0f);
+    return (uint16_t)((uint32_t)(ra + (int32_t)((float)(rb - ra) * t)) << 11 |
+                      (uint32_t)(ga + (int32_t)((float)(gb - ga) * t)) << 5 | (uint32_t)(ba + (int32_t)((float)(bb - ba) * t)));
+}
+
+static void glow_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c, uint16_t g)
+{
+    cv_line(x0, y0 - 1, x1, y1 - 1, g);
+    cv_line(x0, y0 + 1, x1, y1 + 1, g);
+    cv_line(x0, y0, x1, y1, c);
+}
+
+static void ring(int32_t cx, int32_t cy, float r, uint16_t c)     /* a circle, of 48 points */
+{
+    int32_t k, px = 0, py = 0;
+    for (k = 0; k <= 48; k++) {
+        float a = (float)k * (1.0f / 48.0f);
+        int32_t x = cx + (int32_t)(cos_turns(a) * r), y = cy + (int32_t)(fm_sin_turns(a) * r * 0.85f);
+        if (k)
+            cv_line(px, py, x, y, c);
+        px = x;
+        py = y;
+    }
+}
+
+static float pv_ui(uint32_t p) { return (float)set.p[set.world][p] * (1.0f / 127.0f); }
+
+/* a filter's response, drawn: lp / bp / hp at the cutoff, with its resonance; x is log frequency 20 Hz .. 20 kHz */
+static void draw_response(float fc, float q, float type, float glow, uint16_t c, uint16_t g)
+{
+    int32_t x, py = 0;
+    for (x = 0; x < 240; x += 2) {
+        float f = 20.0f * fm_exp2f((float)x * (9.97f / 240.0f)), r = f / fc, r2 = r * r, den, lp, bp, hp, m, y;
+        den = (1.0f - r2) * (1.0f - r2) + r2 / (q * q);
+        lp = 1.0f / fm_sqrtf(den);
+        bp = (r / q) / fm_sqrtf(den);
+        hp = r2 / fm_sqrtf(den);
+        m = type < 0.5f ? lp + (bp - lp) * type * 2.0f : bp + (hp - bp) * (type - 0.5f) * 2.0f;
+        y = 6.0f * fm_log2f(fm_maxf(m, 1e-4f));                   /* 6 px a doubling */
+        y = fm_clampf(36.0f - y, 4.0f, 58.0f);
+        if (x)
+            glow_line(x - 2, py, x, (int32_t)y, c, g);
+        py = (int32_t)y;
+        if (glow > 0.0f)
+            cv_rect(x, (int32_t)y + 1, 2, PIC_H - (int32_t)y - 1, mix_col(C_BLACK, g, 0.35f * glow));
+    }
+}
+
+/* three steps: their heights, the one playing, its ratchets as sub-blocks that light as they fire */
+static void draw_steps(uint32_t p0, uint32_t cur, uint32_t rat, uint32_t k, uint32_t at, int bipolar, uint16_t c)
+{
+    static const char *const TONE[4] = {"R", "3", "5", "7"};
+    uint32_t s, now = plat_ms();
+    for (s = 0; s < 3u; s++) {
+        float v = pv_ui(p0 + s);
+        int32_t x = 18 + (int32_t)s * 72, w = 60, h, top, j;
+        int on = s == cur;
+        float flash = on ? 1.0f - fm_minf((float)(now - at) * (1.0f / 250.0f), 1.0f) : 0.0f;
+        cv_rect(x, 8, w, 46, mix_col(C_BLACK, C_LINE, on ? 0.9f : 0.5f));
+        if (bipolar) {
+            h = (int32_t)((v - 0.5f) * 44.0f);
+            top = h > 0 ? 31 - h : 31;
+            cv_rect(x, 31, w, 1, C_DIM);
+            cv_rect(x + 4, top, w - 8, h > 0 ? h : -h + 1, on ? mix_col(C_HI, C_WHITE, flash) : C_DIM);
+        } else {
+            h = 4 + (int32_t)(v * 40.0f);
+            cv_rect(x + 4, 52 - h, w - 8, h, on ? mix_col(C_HI, C_WHITE, flash) : C_DIM);
+            cv_text(x + w / 2 - 3, 12, &FONT_XS, TONE[(uint32_t)(v * 3.99f)], on ? C_WHITE : C_GRAY);
+        }
+        if (on)                              /* the ratchets */
+            for (j = 0; j < (int32_t)rat; j++) {
+                int32_t rw = (w - 4) / (int32_t)rat;
+                cv_rect(x + 2 + j * rw, 55, rw - 2, 3, j < (int32_t)k ? c : C_LINE);
+            }
+    }
+}
+
+static void draw_picture(void)
+{
+    uint32_t now = plat_ms(), w = dsp_viz.world % NWORLDS, i;
+    float t = (float)now * 0.001f;
+    uint16_t sc = sky_col(w, 1.0f), sd = sky_col(w, 0.35f);
+    /* the histories: the FUNCTION, 30 a second; the world's intensity, 2 a second */
+    if (now - pic.fn_t >= 33u) {
+        pic.fn_t = now;
+        pic.fn[pic.w % HIST] = dsp_viz.fn;
+        pic.trig[pic.w % HIST] = (uint8_t)(dsp_viz.trigs != pic.last_trigs);
+        pic.last_trigs = dsp_viz.trigs;
+        pic.w++;
+    }
+    if (now - pic.intens_t >= 500u) {
+        pic.intens_t = now;
+        pic.intens[pic.iw % HIST] = dsp_viz.intensity * dsp_viz.atmos;
+        pic.iw++;
+    }
+    if (dsp_viz.a_i != pic.a_last || dsp_viz.a_k != pic.ak_last) {
+        pic.a_last = dsp_viz.a_i;
+        pic.ak_last = dsp_viz.a_k;
+        pic.a_at = now;
+    }
+    if (dsp_viz.b_i != pic.b_last || dsp_viz.b_k != pic.bk_last) {
+        pic.b_last = dsp_viz.b_i;
+        pic.bk_last = dsp_viz.b_k;
+        pic.b_at = now;
+    }
+    if (dsp_viz.arp_count != pic.last_arp) {
+        pic.last_arp = dsp_viz.arp_count;
+        pic.arp_at = now;
+    }
+    cv_begin(240, PIC_H, C_BLACK);
+    switch (ui.page) {
+    case PG_PERFORM: {                       /* the world's arc: a mountain range of its intensity, the last minute */
+        int32_t x, py = 0;
+        for (x = 0; x < HIST; x++) {
+            uint32_t k = pic.iw + (uint32_t)x;            /* oldest first */
+            float v = pic.intens[k % HIST];
+            int32_t y = 56 - (int32_t)(v * 46.0f);
+            cv_rect(x * 2, y, 2, PIC_H - y, mix_col(C_BLACK, sc, 0.12f + 0.25f * (float)x / (float)HIST));
+            if (x)
+                cv_line(x * 2 - 2, py, x * 2, y, sd);
+            py = y;
+        }
+        cv_rect(236, py - 1, 3, 3, C_WHITE);
+        cv_text(6, 4, &FONT_T, ARC_NAME[dsp_viz.arc_stage & 3u], C_GRAY);
+        break;
+    }
+    case PG_VOICE: {                         /* the keys, an oscilloscope */
+        int32_t x, py = 30;
+        uint32_t base = dsp_viz.scope_w;
+        float g = 0.0f;
+        for (i = 0; i < VIZ_SCOPE; i++)
+            g = fm_maxf(g, fm_fabsf(dsp_viz.scope[i]));
+        g = g > 0.02f ? 24.0f / g : 0.0f;    /* (fitted to the screen, so a quiet voice still shows its shape) */
+        cv_rect(0, 30, 240, 1, C_LINE);
+        for (x = 0; x < VIZ_SCOPE; x++) {
+            int32_t y = 30 - (int32_t)(dsp_viz.scope[(base + (uint32_t)x) % VIZ_SCOPE] * g);
+            if (x)
+                glow_line(x * 2 - 2, py, x * 2, y, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+            py = y;
+        }
+        cv_text(6, 4, &FONT_T, ENGINE_NAME[set.p[set.world][P_ENGINE] % NENGINES], C_GRAY);
+        break;
+    }
+    case PG_ENV: {                           /* the envelope's shape; each voice a dot riding it */
+        float a = pv_ui(P_ATTACK), d = pv_ui(P_DECAY), su = pv_ui(P_SUSTAIN), r = pv_ui(P_RELEASE);
+        int32_t xa = 10 + (int32_t)(a * 50.0f), xd = xa + 10 + (int32_t)(d * 50.0f), xs = xd + 40,
+                xr = xs + 10 + (int32_t)(r * 60.0f), ys = 54 - (int32_t)(su * 44.0f);
+        glow_line(10, 54, xa, 10, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+        glow_line(xa, 10, xd, ys, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+        glow_line(xd, ys, xs, ys, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+        glow_line(xs, ys, xr, 54, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+        for (i = 0; i < 8u; i++)
+            if (dsp_viz.key_active >> i & 1u) {
+                int32_t y = 54 - (int32_t)(fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f) * 44.0f);
+                cv_rect(xd + 4 + (int32_t)i * 4, y - 1, 3, 3, C_WHITE);
+            }
+        break;
+    }
+    case PG_MOTION: {                        /* the LFO: its wave going by, and where it is */
+        int32_t x, py = 0;
+        float rate = 0.15f + pv_ui(P_RATE) * 1.5f, depth = 6.0f + 18.0f * pv_ui(P_MOTION);
+        for (x = 0; x < 240; x += 2) {
+            float drift = pv_ui(P_DRIFT) * 4.0f * sin_tab_ui((float)x * 0.021f + t * 0.31f);
+            int32_t y = 30 - (int32_t)(sin_tab_ui((float)x * (1.0f / 240.0f) * 2.0f - t * rate) * depth + drift);
+            if (x)
+                glow_line(x - 2, py, x, y, sd, mix_col(C_BLACK, sd, 0.4f));
+            py = y;
+        }
+        {
+            int32_t y = 30 - (int32_t)(dsp_viz.lfo * depth);
+            cv_rect(118, y - 2, 5, 5, C_WHITE);
+            cv_rect(0, y, 240, 1, mix_col(C_BLACK, C_HI, 0.25f));
+        }
+        break;
+    }
+    case PG_ECHOES: {                        /* the echoes: repeats walking away, left and right, as they fade */
+        float time = 0.06f + 0.42f * pv_ui(P_TIME), fbk = 0.15f + 0.8f * pv_ui(P_FEEDBK), amp = 1.0f, ph;
+        int32_t k;
+        ph = (t / time);
+        ph -= (float)(int32_t)ph;            /* the newest repeat moves out from the centre */
+        for (k = 0; k < 8; k++) {
+            int32_t dx = (int32_t)(((float)k + ph) * 15.0f), h = (int32_t)(amp * 24.0f * (0.4f + dsp_viz.dly[k & 1] * 2.0f));
+            uint16_t c = mix_col(C_BLACK, k & 1 ? C_HI : sc, amp);
+            h = clamp(h, 1, 26);
+            cv_rect(120 - dx - 2, 30 - h, 3, h * 2, c);
+            cv_rect(120 + dx, 30 - h, 3, h * 2, c);
+            amp *= fbk;
+        }
+        cv_rect(119, 4, 2, 52, C_WHITE);
+        break;
+    }
+    case PG_HALL: {                          /* the hall: rings going out, as big as the room, as bright as it rings */
+        float size = 0.4f + pv_ui(P_SIZE), e = fm_minf(dsp_viz.rev * 3.0f + 0.15f, 1.0f);
+        int32_t k;
+        for (k = 0; k < 5; k++) {
+            float ph = dsp_ctl.freeze ? 0.2f * (float)k + 0.1f : t * (0.25f / size) + (float)k * 0.2f, r;
+            ph -= (float)(int32_t)ph;
+            r = 4.0f + ph * 110.0f * size;
+            ring(120, 30, r, mix_col(C_BLACK, k & 1 ? sc : C_HI, e * (1.0f - ph)));
+        }
+        if (dsp_ctl.freeze)
+            cv_text(6, 4, &FONT_T, "FROZEN", C_WHITE);
+        break;
+    }
+    case PG_ATMOS: {                         /* the atmosphere's four layers, breathing */
+        static const char *const LN[4] = {"DRONE", "TEXTURE", "EVENTS", "SUB"};
+        static float sm[4];
+        for (i = 0; i < 4u; i++) {
+            int32_t x = 8 + (int32_t)i * 58, h, k;
+            sm[i] += (fm_clampf((20.0f * fm_log2f(dsp_viz.lv[i] + 1e-6f) * 0.30103f + 48.0f) * (1.0f / 42.0f), 0.0f, 1.0f) -
+                      sm[i]) * 0.3f;         /* (in dB: -48 .. -6) */
+            h = (int32_t)(sm[i] * 40.0f);
+            for (k = 0; k < h; k += 3)       /* in segments */
+                cv_rect(x, 50 - k - 2, 50, 2, mix_col(sd, k > 30 ? C_WHITE : sc, (float)k / 40.0f));
+            cv_text(x, 52, &FONT_T, LN[i], C_GRAY);
+        }
+        break;
+    }
+    case PG_BLOOM: {                         /* BLOOM: the held notes, a ring of petals; each new note a flash */
+        float fl = 1.0f - fm_minf((float)(now - pic.arp_at) * (1.0f / 300.0f), 1.0f);
+        int32_t n = 0;
+        for (i = 0; i < 16u; i++)
+            if (dsp_viz.held[i] >= 0)
+                n++;
+        ring(120, 30, 8.0f + 10.0f * fl, mix_col(sd, C_WHITE, fl));
+        for (i = 0; i < 16u && dsp_viz.held[i] >= 0; i++) {
+            float a = (float)i / (float)(n ? n : 1) + t * 0.03f;
+            int32_t x = 120 + (int32_t)(cos_turns(a) * 60.0f), y = 30 + (int32_t)(fm_sin_turns(a) * 22.0f);
+            cv_line(120, 30, x, y, mix_col(C_BLACK, sc, 0.3f + 0.5f * fl));
+            cv_rect(x - 2, y - 2, 5, 5, set.bloom ? C_HI : C_DIM);
+            cv_text(x + 4, y - 3, &FONT_T, NOTE_NAME[(uint32_t)dsp_viz.held[i] % 12u], C_GRAY);
+        }
+        if (!n)
+            cv_text(76, 46, &FONT_T, set.bloom ? "HOLD SOME KEYS" : "BLOOM IS OFF", C_DIM);
+        break;
+    }
+    case PG_GRAIN: {                         /* the tape, and the grains on it */
+        cv_rect(0, 28, 240, 4, dsp_ctl.capture ? mix_col(C_BLACK, C_WHITE, 0.35f) : C_LINE);
+        for (i = 0; i < 8u; i++) {
+            float age = dsp_viz.gage[i];
+            int32_t x, y, h;
+            if (age < 0.0f)
+                continue;
+            x = (int32_t)(dsp_viz.gpos[i] * 239.0f);
+            h = (int32_t)(fm_sin_turns(fm_clampf(age, 0.0f, 1.0f) * 0.5f) * 22.0f);
+            y = 30 - h;
+            cv_rect(x - 1, y, 3, h * 2 + 1, dsp_viz.gdir[i] < 0 ? sc : dsp_viz.gdir[i] == 2 ? C_WHITE : C_HI);
+        }
+        if (dsp_ctl.capture)
+            cv_text(6, 4, &FONT_T, "CAPTURED", C_WHITE);
+        break;
+    }
+    case PG_FILTER: {                        /* the dive's response, sliding to where it is */
+        float d = dsp_viz.dive, fc = fm_exp2f(14.3f - (14.3f - (5.9f + 7.65f * pv_ui(P_FCUT))) * d);
+        draw_response(fc, 0.6f + 9.0f * pv_ui(P_FRES) * pv_ui(P_FRES) * d + 0.1f, pv_ui(P_FTYPE) * d, d, C_HI, sc);
+        break;
+    }
+    case PG_VCF: {                           /* the VCF: its response moving with the FUNCTION, hotter as it drives */
+        float q = 0.7f + 17.0f * pv_ui(P_VRES) * pv_ui(P_VRES);
+        uint16_t c = mix_col(C_HI, C_WHITE, pv_ui(P_VDRIVE) * 0.7f);
+        draw_response(dsp_viz.vcf_hz, q, 0.0f, 0.4f + 0.6f * pv_ui(P_VDRIVE), c, sc);
+        cv_text(6, 4, &FONT_T, TARGET_NAME[dsp_viz.target % NTARGETS], dsp_viz.target ? C_WHITE : C_DIM);
+        break;
+    }
+    case PG_FUNC: {                          /* the FUNCTION's trace, the last 4 s, its triggers ticked */
+        int32_t x, py = 0;
+        for (x = 0; x < HIST; x++) {
+            uint32_t k = pic.w + (uint32_t)x;
+            int32_t y = 54 - (int32_t)(pic.fn[k % HIST] * 46.0f);
+            cv_rect(x * 2, y, 2, 55 - y, mix_col(C_BLACK, sc, 0.18f));
+            if (x)
+                glow_line(x * 2 - 2, py, x * 2, y, C_HI, mix_col(C_BLACK, C_HI, 0.3f));
+            if (pic.trig[k % HIST])
+                cv_rect(x * 2, 56, 2, 4, C_WHITE);
+            py = y;
+        }
+        cv_text(6, 4, &FONT_T, dsp_viz.fn_stage == 1u ? "RISE" : dsp_viz.fn_stage == 2u ? "FALL" : "", C_GRAY);
+        break;
+    }
+    case PG_SEQA:
+        draw_steps(P_A1, dsp_viz.a_i, dsp_viz.a_rat, dsp_viz.a_k, pic.a_at, 1, C_WHITE);
+        break;
+    case PG_SEQB:
+        draw_steps(P_B1, dsp_viz.b_i, dsp_viz.b_rat, dsp_viz.b_k, pic.b_at, 0, C_WHITE);
+        break;
+    case PG_CLOCK: {                         /* the clock: the beat's pulse, A and B going round, CROSS between them */
+        float bt = dsp_viz.beat, pulse = (1.0f - bt) * (1.0f - bt), cross = pv_ui(P_CROSS);
+        float aa = ((float)dsp_viz.a_i + (float)dsp_viz.a_k / (float)(dsp_viz.a_rat ? dsp_viz.a_rat : 1)) / 3.0f;
+        float ba = ((float)dsp_viz.b_i + (float)dsp_viz.b_k / (float)(dsp_viz.b_rat ? dsp_viz.b_rat : 1)) / 3.0f;
+        int32_t ax = 70 + (int32_t)(cos_turns(aa - 0.25f) * 26.0f), ay = 30 + (int32_t)(fm_sin_turns(aa - 0.25f) * 22.0f);
+        int32_t bx = 170 + (int32_t)(cos_turns(ba - 0.25f) * 26.0f), by = 30 + (int32_t)(fm_sin_turns(ba - 0.25f) * 22.0f);
+        ring(70, 30, 26.0f, C_LINE);
+        ring(170, 30, 26.0f, C_LINE);
+        ring(120, 30, 6.0f + 8.0f * pulse, mix_col(sd, C_WHITE, pulse));
+        if (cross > 0.02f)
+            cv_line(ax, ay, bx, by, mix_col(C_BLACK, sc, cross));
+        cv_rect(ax - 2, ay - 2, 5, 5, C_HI);
+        cv_rect(bx - 2, by - 2, 5, 5, sc);
+        cv_text(62, 4, &FONT_T, "A", C_GRAY);
+        cv_text(162, 4, &FONT_T, "B", C_GRAY);
+        break;
+    }
+    default:
+        break;
+    }
+    cv_blit(0, 40u + SKY_H);
 }
 
 static void draw_page(void)
@@ -794,8 +1176,8 @@ static void draw_page(void)
     cv_rect(0, 0, 240, 1, C_LINE);
     x = cv_text(8, 4, &FONT_XS, PAGE_NAME[ui.page], C_HI);
     for (s = 0; s < NPAGES; s++)             /* where the page is among them */
-        cv_rect(x + 8 + (int32_t)s * 7, 9, 4, 4, s == ui.page ? C_HI : C_LINE);
-    {
+        cv_rect(x + 6 + (int32_t)s * 5 + (s >= PG_VCF ? 3 : 0), 9, 3, 3, s == ui.page ? C_HI : C_LINE);
+    if (ui.page < PG_VCF) {
         char o[24] = "OCT ";
         char n[8];
         n[0] = set.octave < 0 ? '-' : '+';
@@ -814,7 +1196,9 @@ static void draw_page(void)
         value_text(p, v, t);
         cv_text(cx + 2, 37, &FONT_B, t, lit ? C_WHITE : C_HI);
         cv_rect(cx + 2, 58, 52, 3, C_LINE);
-        bw = p == P_ENGINE ? (int32_t)((v + 1u) * 52u / NENGINES) : (int32_t)(v * 52u / 127u);
+        bw = p == P_ENGINE ? (int32_t)((v + 1u) * 52u / NENGINES)
+             : p == P_VTARGET ? (int32_t)((v / 32u + 1u) * 13u)
+                              : (int32_t)(v * 52u / 127u);
         cv_rect(cx + 2, 58, bw, 3, lit ? C_WHITE : C_HI);
     }
     {
@@ -860,7 +1244,7 @@ void app_ui_init(void)
         r ^= r >> 17;
         r ^= r << 5;
         star_x[i] = (uint8_t)(r % 240u);
-        star_y[i] = (uint8_t)((r >> 8) % 120u);
+        star_y[i] = (uint8_t)((r >> 8) % (uint32_t)SKY_H);
         star_ph[i] = (uint8_t)(r >> 20);
     }
     palette_set(WORLDS[set.world].hue);
@@ -924,8 +1308,10 @@ void app_frame(void)
         ui.redraw_page = 0;
         draw_page();
     }
-    if (++ui.frame & 1u)                     /* the sky at ~30 frames a second */
+    if (++ui.frame & 1u)                     /* the sky and the page's picture, in turn, each ~30 frames a second */
         draw_sky();
+    else
+        draw_picture();
 }
 
 #ifdef PLAT_HOST
