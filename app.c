@@ -871,7 +871,7 @@ static void glow_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c
     cv_line(x0, y0, x1, y1, c);
 }
 
-static void ring(int32_t cx, int32_t cy, float r, uint16_t c)     /* a circle, of 48 points */
+static void draw_ring(int32_t cx, int32_t cy, float r, uint16_t c)     /* a circle, of 48 points */
 {
     int32_t k, px = 0, py = 0;
     for (k = 0; k <= 48; k++) {
@@ -1057,7 +1057,7 @@ static void draw_picture(void)
             float ph = dsp_ctl.freeze ? 0.2f * (float)k + 0.1f : t * (0.25f / size) + (float)k * 0.2f, r;
             ph -= (float)(int32_t)ph;
             r = 4.0f + ph * 110.0f * size;
-            ring(120, 30, r, mix_col(C_BLACK, k & 1 ? sc : C_HI, e * (1.0f - ph)));
+            draw_ring(120, 30, r, mix_col(C_BLACK, k & 1 ? sc : C_HI, e * (1.0f - ph)));
         }
         if (dsp_ctl.freeze)
             cv_text(6, 4, &FONT_T, "FROZEN", C_WHITE);
@@ -1083,7 +1083,7 @@ static void draw_picture(void)
         for (i = 0; i < 16u; i++)
             if (dsp_viz.held[i] >= 0)
                 n++;
-        ring(120, 30, 8.0f + 10.0f * fl, mix_col(sd, C_WHITE, fl));
+        draw_ring(120, 30, 8.0f + 10.0f * fl, mix_col(sd, C_WHITE, fl));
         for (i = 0; i < 16u && dsp_viz.held[i] >= 0; i++) {
             float a = (float)i / (float)(n ? n : 1) + t * 0.03f;
             int32_t x = 120 + (int32_t)(cos_turns(a) * 60.0f), y = 30 + (int32_t)(fm_sin_turns(a) * 22.0f);
@@ -1150,9 +1150,9 @@ static void draw_picture(void)
         float ba = ((float)dsp_viz.b_i + (float)dsp_viz.b_k / (float)(dsp_viz.b_rat ? dsp_viz.b_rat : 1)) / 3.0f;
         int32_t ax = 70 + (int32_t)(cos_turns(aa - 0.25f) * 26.0f), ay = 30 + (int32_t)(fm_sin_turns(aa - 0.25f) * 22.0f);
         int32_t bx = 170 + (int32_t)(cos_turns(ba - 0.25f) * 26.0f), by = 30 + (int32_t)(fm_sin_turns(ba - 0.25f) * 22.0f);
-        ring(70, 30, 26.0f, C_LINE);
-        ring(170, 30, 26.0f, C_LINE);
-        ring(120, 30, 6.0f + 8.0f * pulse, mix_col(sd, C_WHITE, pulse));
+        draw_ring(70, 30, 26.0f, C_LINE);
+        draw_ring(170, 30, 26.0f, C_LINE);
+        draw_ring(120, 30, 6.0f + 8.0f * pulse, mix_col(sd, C_WHITE, pulse));
         if (cross > 0.02f)
             cv_line(ax, ay, bx, by, mix_col(C_BLACK, sc, cross));
         cv_rect(ax - 2, ay - 2, 5, 5, C_HI);
