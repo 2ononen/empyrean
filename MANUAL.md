@@ -195,8 +195,14 @@ SIZE this builds clouds.
 The top line shows the world and the chord as a numeral (i, IV, ii o ...), then the key, mode, texture and where
 the arc is (CALM, RISING, PEAK, FADING), and LOCK / BLOOM / FRZ / CAPT / DIVE. The sky shows the four drones as ribbons at their pitch, as bright as they breathe; events
 rise as sparks where they were panned; the keys' voices stand as columns of light. A hairline at the sky's foot
-is the output level (white when the limiter works). Under the sky, each page has its own moving picture:
-PERFORM the arc of the last minute as a mountain range; VOICE an oscilloscope of the keys; ENVELOPE its shape,
+is the output level (white when the limiter works). On PERFORM the whole screen under the header is the world's scene: its own particles, moving as the world moves:
+AURORA curtains of light, HALCYON calm motes, CATHEDRAL dust in shafts of light, TUNDRA snow, MONSOON rain and
+its splashes, EMBER embers going up, NEBULA gas turning about a heart, ABYSS glowing plankton, VOID dust falling
+into the dark, RAGA a mandala turning, OCHRE sand on the wind, LOTUS petals drifting down, NOCTURNE fireflies. The
+sound drives them: each of the world's notes bursts out where it sounds, your keys send sparks up from their
+columns, the arc's intensity thickens them and lights the horizon, FREEZE stops them in the air, TAPE slows or
+speeds them, the dive dims them. The drones are ribbons across it, and the arc of the last minute is the land
+along its foot. On the other pages the sky sits above the page's own moving picture: VOICE an oscilloscope of the keys; ENVELOPE its shape,
 each voice riding it; MOTION the LFO; ECHOES the repeats walking away; HALL rings going out as big as the room;
 ATMOS its four layers; BLOOM the held notes as petals; GRAIN the tape and the grains on it; FILTER and VCF their
 response, moving; FUNCTION its trace with the triggers ticked; SEQ A / SEQ B the steps and their ratchets; CLOCK

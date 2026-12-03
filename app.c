@@ -1001,12 +1001,9 @@ static void draw_steps(uint32_t p0, uint32_t cur, uint32_t rat, uint32_t k, uint
     }
 }
 
-static void draw_picture(void)
+static void pic_tick(uint32_t now)       /* the histories the pictures draw: kept whichever page shows */
 {
-    uint32_t now = plat_ms(), w = dsp_viz.world % NWORLDS, i;
-    float t = (float)now * 0.001f;
-    uint16_t sc = sky_col(w, 1.0f), sd = sky_col(w, 0.35f);
-    /* the histories: the FUNCTION, 30 a second; the world's intensity, 2 a second */
+    /* the FUNCTION, 30 a second; the world's intensity, 2 a second */
     if (now - pic.fn_t >= 33u) {
         pic.fn_t = now;
         pic.fn[pic.w % HIST] = dsp_viz.fn;
@@ -1033,6 +1030,13 @@ static void draw_picture(void)
         pic.last_arp = dsp_viz.arp_count;
         pic.arp_at = now;
     }
+}
+
+static void draw_picture(void)
+{
+    uint32_t now = plat_ms(), w = dsp_viz.world % NWORLDS, i;
+    float t = (float)now * 0.001f;
+    uint16_t sc = sky_col(w, 1.0f), sd = sky_col(w, 0.35f);
     cv_begin(240, PIC_H, C_BLACK);
     switch (ui.page) {
     case PG_PERFORM: {                       /* the world's arc: a mountain range of its intensity, the last minute */
@@ -1232,6 +1236,370 @@ static void draw_picture(void)
     cv_blit(0, 40u + SKY_H);
 }
 
+
+/* ============================================================== the scene === */
+/* PERFORM's screen: one 240 x 120 scene for the world, drawn in two strips in turn. Each world has its particles
+ * (snow, rain, embers, petals, fireflies ...) moving as that world moves; the sound drives them: the world's events
+ * burst out where they sound, the keys send sparks up from their columns, the arc's intensity thickens them,
+ * FREEZE stops them in the air, TAPE runs them slower or faster, the dive dims them. The drones are ribbons
+ * across it, the keys columns of light, and the arc of the last minute the land along its foot. */
+#define SCENE_H 120
+#define NPT 112
+enum { MV_FLOW, MV_VORTEX, MV_WELL, MV_ORBIT };
+enum { SP_TOP, SP_BOTTOM, SP_ALL, SP_LEFT, SP_EDGE, SP_RING, SP_SHAFT };
+enum { SH_DOT, SH_STREAK, SH_SPARK, SH_BLOB, SH_PETAL, SH_TWINKLE };
+typedef struct {
+    uint8_t move, spawn, shape;
+    int8_t vx, vy;                     /* drift, px a second */
+    uint8_t turb;                      /* the flow's pull, px a second */
+    int8_t grav;                       /* px a second, each second */
+    uint8_t life;                      /* tenths of a second */
+    uint8_t rate;                      /* particles a second, at full intensity */
+    uint8_t white;                     /* how much white, of 255 */
+} pstyle_t;
+static const pstyle_t PSTYLE[NWORLDS] = {
+    /*            move       spawn     shape        vx   vy  turb grav life rate white */
+    /* AURORA */ {MV_FLOW, SP_TOP, SH_STREAK, 0, 9, 14, 0, 80, 16, 60},        /* curtains of light, swaying */
+    /* HALCYON */ {MV_FLOW, SP_ALL, SH_BLOB, 2, -4, 6, 0, 90, 7, 70},        /* motes, rising, calm */
+    /* CATHEDRAL */ {MV_FLOW, SP_SHAFT, SH_TWINKLE, 1, 2, 4, 0, 80, 14, 170}, /* dust in shafts of light */
+    /* TUNDRA */ {MV_FLOW, SP_TOP, SH_DOT, -3, 12, 9, 0, 110, 15, 230},      /* snow */
+    /* MONSOON */ {MV_FLOW, SP_TOP, SH_STREAK, -18, 125, 3, 0, 12, 26, 90},  /* rain, and its splashes */
+    /* EMBER */ {MV_FLOW, SP_BOTTOM, SH_SPARK, 0, -14, 15, -6, 50, 14, 130},  /* embers going up */
+    /* NEBULA */ {MV_VORTEX, SP_ALL, SH_BLOB, 0, 0, 7, 0, 80, 8, 50},        /* gas turning about a heart */
+    /* ABYSS */ {MV_FLOW, SP_BOTTOM, SH_BLOB, 0, -6, 5, 0, 130, 6, 40},      /* plankton glowing, rising slow */
+    /* VOID */ {MV_WELL, SP_EDGE, SH_DOT, 0, 0, 3, 0, 70, 10, 170},           /* dust falling into the dark */
+    /* RAGA */ {MV_ORBIT, SP_RING, SH_SPARK, 0, 0, 2, 0, 60, 7, 90},         /* a mandala turning */
+    /* OCHRE */ {MV_FLOW, SP_LEFT, SH_DOT, 26, 1, 7, 0, 100, 16, 90},        /* sand on the wind */
+    /* LOTUS */ {MV_FLOW, SP_TOP, SH_PETAL, 5, 6, 8, 0, 160, 2, 120},        /* petals drifting down */
+    /* NOCTURNE */ {MV_FLOW, SP_ALL, SH_TWINKLE, 0, 0, 12, 0, 70, 7, 170},   /* fireflies */
+};
+static struct {
+    float x, y, vx, vy, age, life, ph;
+    uint8_t shape, white, on, kind;  /* kind: 0 the world's own, 1 an event's burst, 2 a key's spark */
+} mote[NPT];
+static struct {
+    uint32_t rng, ev_seen[VIZ_EV], last_t;
+    float carry, key_carry[8];
+    uint32_t world;
+} scn;
+
+static float srand01(void)
+{
+    scn.rng ^= scn.rng << 13;
+    scn.rng ^= scn.rng >> 17;
+    scn.rng ^= scn.rng << 5;
+    return (float)(scn.rng >> 8) * (1.0f / 16777216.0f);
+}
+
+static int32_t scene_pitch_y(float n) { return clamp((int32_t)(112.0f - (n - 24.0f) * (104.0f / 76.0f)), 4, 114); }
+
+static void mote_add(float x, float y, float vx, float vy, float life, uint8_t shape, uint8_t white, uint8_t kind)
+{
+    uint32_t i;
+    for (i = 0; i < NPT; i++)
+        if (!mote[i].on) {
+            mote[i].x = x;
+            mote[i].y = y;
+            mote[i].vx = vx;
+            mote[i].vy = vy;
+            mote[i].age = 0.0f;
+            mote[i].life = life;
+            mote[i].ph = srand01();
+            mote[i].shape = shape;
+            mote[i].white = white;
+            mote[i].on = 1;
+            mote[i].kind = kind;
+            return;
+        }
+}
+
+static void mote_spawn(const pstyle_t *st)   /* one of the world's own */
+{
+    float x = srand01() * 240.0f, y = srand01() * (float)SCENE_H, life = (float)st->life * 0.1f * (0.7f + 0.6f * srand01());
+    float vx = (float)st->vx * (0.7f + 0.6f * srand01()), vy = (float)st->vy * (0.7f + 0.6f * srand01());
+    switch (st->spawn) {
+    case SP_TOP:
+        y = -2.0f;
+        x = x * 1.2f - 24.0f;
+        break;
+    case SP_BOTTOM:
+        y = (float)SCENE_H + 2.0f;
+        break;
+    case SP_LEFT:
+        x = -2.0f;
+        break;
+    case SP_EDGE: {                    /* anywhere on a wide ring, to fall in */
+        float a = srand01();
+        x = 120.0f + fm_sin_turns(a + 0.25f) * 135.0f;
+        y = 60.0f + fm_sin_turns(a) * 70.0f;
+        break;
+    }
+    case SP_RING: {                    /* on one of three rings */
+        float a = srand01(), r = 18.0f + 20.0f * (float)(scn.rng % 3u);
+        x = 120.0f + fm_sin_turns(a + 0.25f) * r;
+        y = 60.0f + fm_sin_turns(a) * r * 0.8f;
+        vx = a;                        /* (orbit: its angle) */
+        vy = r;                        /* (and radius) */
+        break;
+    }
+    case SP_SHAFT:                     /* in one of three shafts of light, slanting */
+        x = 40.0f + 80.0f * (float)(scn.rng % 3u) + (srand01() - 0.5f) * 22.0f + (y - 60.0f) * 0.35f;
+        break;
+    default:
+        break;
+    }
+    mote_add(x, y, vx, vy, life, st->shape, (uint8_t)(srand01() * (float)st->white), 0u);
+}
+
+static void scene_step(float dt)
+{
+    const pstyle_t *st = &PSTYLE[dsp_viz.world % NWORLDS];
+    float t = (float)plat_ms() * 0.001f, speed, dens;
+    uint32_t i, now = plat_ms();
+    if (!scn.rng)
+        scn.rng = (0x9E3779B9u ^ plat_ticks24()) | 1u;
+    if (scn.world != dsp_viz.world) {        /* a new world: its old particles fade out quickly */
+        scn.world = dsp_viz.world;
+        for (i = 0; i < NPT; i++)
+            if (mote[i].on && mote[i].life - mote[i].age > 0.6f)
+                mote[i].age = mote[i].life - 0.6f;
+    }
+    speed = dsp_ctl.freeze ? 0.0f : fm_exp2f(dsp_viz.tape * (1.0f / 12.0f)) * (1.0f - 0.6f * dsp_viz.dive);
+    dt *= speed;
+    /* the world's own: as many as its arc's intensity asks */
+    dens = (0.35f + 1.3f * dsp_viz.intensity) * fm_maxf(dsp_viz.atmos, 0.15f);
+    scn.carry += (float)st->rate * dens * dt;
+    while (scn.carry >= 1.0f) {
+        scn.carry -= 1.0f;
+        mote_spawn(st);
+    }
+    /* the world's events: a burst where each sounds */
+    for (i = 0; i < VIZ_EV; i++)
+        if (dsp_viz.ev_seq[i] != scn.ev_seen[i]) {
+            uint32_t k;
+            float x = 120.0f + dsp_viz.ev_pan[i] * 105.0f, y = (float)scene_pitch_y((float)dsp_viz.ev_note[i] + dsp_viz.tape);
+            scn.ev_seen[i] = dsp_viz.ev_seq[i];
+            if (dsp_ctl.freeze)
+                continue;
+            for (k = 0; k < 7u; k++) {
+                float a = srand01(), v = 10.0f + 16.0f * srand01();
+                mote_add(x, y, fm_sin_turns(a + 0.25f) * v, fm_sin_turns(a) * v * 0.7f, 1.2f + srand01() * 1.4f,
+                       SH_SPARK, (uint8_t)(140u + (scn.rng & 100u)), 1u);
+            }
+        }
+    /* the keys: sparks going up from their columns while they sound */
+    for (i = 0; i < 8u; i++) {
+        float env;
+        if (!(dsp_viz.key_active >> i & 1u))
+            continue;
+        env = fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f);
+        scn.key_carry[i] += env * 9.0f * dt;
+        while (scn.key_carry[i] >= 1.0f) {
+            float x = (float)clamp(((int32_t)dsp_viz.key_note[i] - 28) * 3, 1, 236) + 1.0f + (srand01() - 0.5f) * 3.0f;
+            scn.key_carry[i] -= 1.0f;
+            mote_add(x, (float)scene_pitch_y((float)dsp_viz.key_note[i]), (srand01() - 0.5f) * 6.0f,
+                   -18.0f - 14.0f * srand01(), 1.5f + srand01(), SH_DOT, 220u, 2u);
+        }
+    }
+    /* move them */
+    for (i = 0; i < NPT; i++) {
+        float fx, fy;
+        if (!mote[i].on)
+            continue;
+        mote[i].age += dt;
+        if (mote[i].age >= mote[i].life) {
+            mote[i].on = 0;
+            continue;
+        }
+        if (st->move == MV_ORBIT && mote[i].kind == 0u) {   /* (orbit: vx its angle, vy its radius) */
+            float r = mote[i].vy * (1.0f + 0.05f * fm_sin_turns(t * 0.2f + mote[i].ph));
+            mote[i].vx += dt * (0.04f + 0.6f / mote[i].vy) * (((uint32_t)mote[i].vy / 20u) & 1u ? -1.0f : 1.0f);
+            mote[i].x = 120.0f + fm_sin_turns(mote[i].vx + 0.25f) * r;
+            mote[i].y = 60.0f + fm_sin_turns(mote[i].vx) * r * 0.8f;
+            continue;
+        }
+        /* a slow flow field, of sines: it sways and curls them */
+        fx = fm_sin_turns(mote[i].y * 0.011f + t * 0.07f + mote[i].ph * 0.3f) * (float)st->turb;
+        fy = fm_sin_turns(mote[i].x * 0.009f - t * 0.05f) * (float)st->turb * 0.6f;
+        if (mote[i].kind != 0u || st->move == MV_FLOW) {
+            mote[i].vy += (float)st->grav * dt;
+        } else if (st->move == MV_VORTEX) {  /* about the heart, slower far out */
+            float dx = mote[i].x - 120.0f, dy = (mote[i].y - 60.0f) * 1.6f, r2 = dx * dx + dy * dy + 200.0f, k = 900.0f / r2;
+            fx += -dy * k * 0.6f - dx * 0.02f;
+            fy += dx * k * 0.35f - dy * 0.01f;
+        } else if (st->move == MV_WELL) {    /* falling into the dark: faster as they near it */
+            float dx = 120.0f - mote[i].x, dy = 60.0f - mote[i].y, r = fm_sqrtf(dx * dx + dy * dy) + 4.0f;
+            mote[i].vx += dx / r * (300.0f / r) * dt;
+            mote[i].vy += dy / r * (300.0f / r) * dt;
+            mote[i].vx *= 1.0f - 0.3f * dt;
+            mote[i].vy *= 1.0f - 0.3f * dt;
+            if (r < 7.0f)
+                mote[i].age = fm_maxf(mote[i].age, mote[i].life - 0.15f);
+        }
+        if (mote[i].kind == 1u) {              /* (a burst slows) */
+            mote[i].vx *= 1.0f - 1.2f * dt;
+            mote[i].vy *= 1.0f - 1.2f * dt;
+        }
+        mote[i].x += (mote[i].vx + fx) * dt;
+        mote[i].y += (mote[i].vy + fy) * dt;
+        if (mote[i].y > (float)SCENE_H + 4.0f || mote[i].y < -14.0f || mote[i].x < -12.0f || mote[i].x > 252.0f) {
+            if (mote[i].kind == 0u && st->shape == SH_STREAK && mote[i].vy > 60.0f && mote[i].y > 0.0f && srand01() < 0.6f) {    /* rain: a splash */
+                mote_add(mote[i].x, (float)SCENE_H - 2.0f, -6.0f, -16.0f, 0.25f, SH_DOT, 200u, 1u);
+                mote_add(mote[i].x, (float)SCENE_H - 2.0f, 6.0f, -14.0f, 0.25f, SH_DOT, 200u, 1u);
+            }
+            mote[i].on = 0;
+        }
+    }
+    (void)now;
+}
+
+static void draw_scene(uint32_t strip)
+{
+    uint32_t now = plat_ms(), w = dsp_viz.world % NWORLDS, i;
+    float t = (float)now * 0.001f, atm = dsp_viz.atmos, glow = 0.6f + 0.4f * dsp_viz.swell;
+    const pstyle_t *st = &PSTYLE[w];
+    if (strip == 0u) {                       /* the particles move once for both strips */
+        float dt = scn.last_t ? (float)(now - scn.last_t) * 0.001f : 0.03f;
+        scn.last_t = now;
+        scene_step(fm_minf(dt, 0.1f));
+    }
+    cv_begin(240, SCENE_H / 2, C_BLACK);
+    cv_oy = -(int32_t)strip * (SCENE_H / 2);
+    {                                        /* a glow along the horizon, as the arc rises; CATHEDRAL's shafts */
+        int32_t y, y0 = (int32_t)strip * (SCENE_H / 2);
+        float g = (0.05f + 0.14f * dsp_viz.intensity) * atm, sb[3];
+        for (i = 0; i < 3u; i++)
+            sb[i] = (0.05f + 0.04f * fm_sin_turns(t * 0.05f + (float)i * 0.33f)) * atm;
+        for (y = y0; y < y0 + SCENE_H / 2; y += 2) {
+            float gy = y > 70 ? g * (float)(y - 70) * (1.0f / 50.0f) : 0.0f;
+            if (gy > 0.004f)
+                cv_rect(0, y, 240, 2, sky_col(w, gy));
+            if (st->spawn == SP_SHAFT)
+                for (i = 0; i < 3u; i++) {
+                    float fade = fm_minf((float)y * (1.0f / 30.0f), 1.0f);   /* (from the high windows down) */
+                    cv_rect(40 + (int32_t)i * 80 - 11 + (int32_t)((float)(y - 60) * 0.35f), y, 22, 2,
+                            sky_col(w, gy + sb[i] * fade));
+                }
+        }
+    }
+    for (i = 0; i < NSTARS; i++) {           /* stars */
+        float b = (0.1f + 0.12f * dsp_viz.intensity) +
+                  0.2f * (0.5f + 0.5f * sin_tab_ui(t * 0.13f * (1.0f + (float)(star_ph[i] & 7u)) + (float)star_ph[i] * 0.01f));
+        cv_pset(star_x[i], (int32_t)star_y[i] * 2 - 4, grey(b * (0.4f + 0.6f * atm)));
+    }
+    {                                        /* the land: the arc of the last minute, along the foot */
+        int32_t x;
+        for (x = 0; x < HIST; x++) {
+            float v = pic.intens[(pic.iw + (uint32_t)x) % HIST];
+            int32_t h = 3 + (int32_t)(v * 14.0f);
+            cv_rect(x * 2, SCENE_H - h, 2, h,                  /* (a ridge, darker than the glow behind it) */
+                    sky_col(w, (0.05f + 0.14f * dsp_viz.intensity) * atm * 0.45f + 0.02f));
+        }
+    }
+    for (i = 0; i < 4u; i++) {               /* the drones: ribbons */
+        float lvl = dsp_viz.drone_lvl[i] * atm * (float)set.p[set.world][P_DRONE] * (1.0f / 100.0f),
+              yb = (float)scene_pitch_y(dsp_viz.drone_note[i]);
+        int32_t x;
+        if (lvl < 0.02f)
+            continue;
+        for (x = 0; x < 240; x += 2) {
+            float wv = sin_tab_ui((float)x * 0.006f + t * (0.05f + 0.02f * (float)i) + (float)i * 0.25f);
+            int32_t y = (int32_t)(yb + wv * (3.0f + 4.0f * dsp_viz.swell));
+            float edge = sin_tab_ui((float)x * (0.5f / 240.0f)), b = (0.2f + 0.5f * lvl) * edge * glow;
+            cv_pset(x, y, sky_col(w, b));
+            cv_pset(x + 1, y, sky_col(w, b));
+            cv_pset(x, y - 1, sky_col(w, b * 0.3f));
+            cv_pset(x, y + 1, sky_col(w, b * 0.3f));
+        }
+    }
+    for (i = 0; i < 8u; i++) {               /* the keys: columns of light */
+        float env;
+        int32_t x, top;
+        if (!(dsp_viz.key_active >> i & 1u))
+            continue;
+        env = fm_clampf(dsp_viz.key_env[i], 0.0f, 1.0f);
+        x = clamp(((int32_t)dsp_viz.key_note[i] - 28) * 3, 1, 236);
+        top = scene_pitch_y((float)dsp_viz.key_note[i]);
+        cv_rect(x, top, 3, SCENE_H - top, sky_col(w, 0.2f * env));
+        cv_rect(x, top, 3, 3, grey(0.4f + 0.6f * env));
+    }
+    for (i = 0; i < NPT; i++) {              /* the particles */
+        float b, a;
+        int32_t x, y;
+        uint16_t c, cd;
+        if (!mote[i].on)
+            continue;
+        a = mote[i].age;
+        b = fm_minf(fm_minf(a * 3.0f, 1.0f) * fm_minf((mote[i].life - a) * 1.5f, 1.0f) * glow * (0.55f + 0.75f * atm), 1.0f);
+        if (mote[i].shape == SH_TWINKLE)       /* a slow blink */
+            b *= 0.15f + 0.85f * fm_maxf(fm_sin_turns(t * (0.25f + 0.3f * mote[i].ph) + mote[i].ph), 0.0f);
+        if (b < 0.03f)
+            continue;
+        x = (int32_t)mote[i].x;
+        y = (int32_t)mote[i].y;
+        c = mix_col(sky_col(w, b), grey(b), (float)mote[i].white * (1.0f / 255.0f));
+        cd = sky_col(w, b * 0.35f);
+        switch (mote[i].shape) {
+        case SH_STREAK: {                    /* along its way */
+            float sp = fm_sqrtf(mote[i].vx * mote[i].vx + mote[i].vy * mote[i].vy) + 0.01f,
+                  len = sp < 30.0f ? 7.0f + 4.0f * mote[i].ph : fm_minf(2.0f + sp * 0.06f, 10.0f);   /* (slow: curtains) */
+            cv_line(x, y, x - (int32_t)(mote[i].vx / sp * len), y - (int32_t)(mote[i].vy / sp * len), cd);
+            cv_pset(x, y, c);
+            break;
+        }
+        case SH_SPARK:
+            cv_pset(x, y, c);
+            if (b > 0.35f) {
+                cv_pset(x - 1, y, cd);
+                cv_pset(x + 1, y, cd);
+                cv_pset(x, y - 1, cd);
+                cv_pset(x, y + 1, cd);
+            }
+            break;
+        case SH_BLOB:
+            cv_pset(x, y, c);
+            cv_pset(x + 1, y, c);
+            cv_pset(x, y + 1, c);
+            cv_pset(x + 1, y + 1, c);
+            cv_pset(x - 1, y, cd);
+            cv_pset(x + 2, y + 1, cd);
+            cv_pset(x, y - 1, cd);
+            cv_pset(x + 1, y + 2, cd);
+            break;
+        case SH_PETAL: {                     /* turning as it falls */
+            float tw = fm_sin_turns(a * 0.3f + mote[i].ph);
+            int32_t l = 1 + (int32_t)(fm_fabsf(tw) * 2.5f);
+            cv_rect(x - l, y, 2 * l + 1, 1, c);
+            cv_pset(x, y - 1, cd);
+            cv_pset(x, y + 1, cd);
+            break;
+        }
+        case SH_TWINKLE:                     /* a small glow at its brightest */
+            cv_pset(x, y, c);
+            if (b > 0.45f) {
+                cv_pset(x - 1, y, cd);
+                cv_pset(x + 1, y, cd);
+                cv_pset(x, y - 1, cd);
+                cv_pset(x, y + 1, cd);
+            }
+            break;
+        default:
+            cv_pset(x, y, c);
+            if (b > 0.7f) {
+                cv_pset(x + 1, y, cd);
+                cv_pset(x, y + 1, cd);
+            }
+            break;
+        }
+    }
+    if (strip == 1u) {                       /* the output level, a hairline along the very foot */
+        int32_t lw = clamp((int32_t)(dsp_viz.peak * 240.0f), 0, 240);
+        cv_rect(0, SCENE_H - 1, lw, 1, dsp_viz.gr < 0.8f ? C_WHITE : sky_col(w, 0.6f));
+    }
+    cv_oy = 0;
+    cv_blit(0, 40u + strip * (SCENE_H / 2));
+}
+
 static void draw_page(void)
 {
     char t[24];
@@ -1374,7 +1742,10 @@ void app_frame(void)
         ui.redraw_page = 0;
         draw_page();
     }
-    if (++ui.frame & 1u)                     /* the sky and the page's picture, in turn, each ~30 frames a second */
+    pic_tick(now);
+    if (ui.page == PG_PERFORM)               /* PERFORM: the world's scene, its two halves in turn */
+        draw_scene(++ui.frame & 1u ? 0u : 1u);
+    else if (++ui.frame & 1u)                /* the sky and the page's picture, in turn, each ~30 frames a second */
         draw_sky();
     else
         draw_picture();
