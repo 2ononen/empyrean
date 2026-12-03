@@ -5,7 +5,7 @@ by itself. You play over it on the keys, shape it with the knobs, and move betwe
 
 ## The worlds
 
-Thirteen worlds. Each has its own mode, key, drone colour, texture, event instrument, and its own saved set of all 40 knobs
+Fourteen worlds. Each has its own mode, key, drone colour, texture, event instrument, and its own saved set of all 40 knobs
 (including which engine is on the keys).
 
 | World | Mode | Texture | Events | Keys | Character |
@@ -23,6 +23,7 @@ Thirteen worlds. Each has its own mode, key, drone colour, texture, event instru
 | OCHRE | E minor pentatonic | wind | kalimba | DIDGE | red desert: low drones, the didgeridoo's pulse as the arc rises |
 | LOTUS | A In scale | singing air | singing bowls | SHAKU | a temple garden: bowls, a handpan's pulse, the shakuhachi's theme |
 | NOCTURNE | F Dorian | rain | piano tines | SAX | a city at night: the violin's theme, a saxophone on the keys |
+| RAGNAROK | E Phrygian | fire | bells tolling far off | GROWL | the end of the world: gritty saw drones and a heavy sub, a dark choir's theme, braams and risers, the growl wobbling at the peak; on the screen ash falls and lightning strikes on the hits |
 
 What the atmosphere does: a chord progression walks the world's mode (each world weights the chords it favours),
 four drone voices glide to the new chord by voice-leading, a sine sub follows the root, and sometimes a swell opens
@@ -136,6 +137,7 @@ CC 120 / 123 release everything.
 | HANDPAN | soft tuned steel: fundamental, octave, fifth, a shimmering twin | the upper partials | how long it rings |
 | SHAKU | a shakuhachi: breath, a chiff, a bend up into each note; pressure: more air and vibrato | the 2nd harmonic | breath |
 | KALIMBA | a thumb piano: a bright, quick tine over a warm note | the tine | how long it rings |
+| GROWL | a dubstep bass, an octave down: two saws and an FM growl through a resonant lowpass that wobbles on the world's tempo (its CLOCK page's TEMPO), driven hard, a vowel talking with it, a clean sine under it; pressure: opens it further | how far it opens, and how dirty | the wobble: 1/2, 1/4, 1/8, 1/8T, 1/16 of the beat, locked to the grid |
 
 ## The pages
 
@@ -144,13 +146,13 @@ CC 120 / 123 release everything.
 | PERFORM | EVOLVE: how long each chord lasts (48 s .. 4 s), how fast the drones glide, how long the arc is | DENSITY: events, the theme and the pulse (fully left: none) | BRIGHT: every filter in the atmosphere | SPACE: the reverb, up to wet-led |
 | VOICE | ENGINE | TONE | CHAR | LEVEL of the keys |
 | ENVELOPE | ATTACK 2 ms .. 8 s | DECAY 20 ms .. 12 s | SUSTAIN | RELEASE 20 ms .. 16 s |
-| MOTION | DRIFT: pitch drift of the drones | MOTION: filter movement | RATE: its speed | WIDTH: stereo |
+| MOTION | DRIFT: pitch drift of the drones | MOTION: how far the LFO moves the drones' brightness, and the dive's cutoff (up to +-2.5 octaves) | RATE: the LFO's speed, 50 s .. 0.5 s a cycle | WIDTH: stereo |
 | ECHOES | SHIMMER: the reverb fed back an octave up | DELAY: send to the tape delay | TIME 60 .. 480 ms (a change bends the pitch, as tape) | FEEDBK |
 | HALL | SIZE: the reverb's decay, 1.5 .. 45 s | DAMP | CHORUS on the keys | TAPE: wow and flutter, darker repeats |
 | ATMOS | DRONE | TEXTURE | EVENTS | SUB |
 | BLOOM | RATE: 1.2 s .. 80 ms a step, never quite on a grid | SPREAD: 0 .. 3 octaves | GATE: short to long overlapping | CHANCE: rests |
 | GRAIN | AMOUNT | SIZE: 20 .. 220 ms | SPRAY: overlap and reach | PITCH: UNISON, +DOWN, +UP, +REVERSE |
-| FILTER | CUTOFF: where the dive goes, 60 Hz .. 12 kHz | RESO | GLIDE: how long the dive takes, 50 ms .. 8 s | TYPE: LP, LP>BP, BP, BP>HP, HP |
+| FILTER | CUTOFF: where the dive goes, 60 Hz .. 12 kHz; there the MOTION LFO sweeps it, as deep as MOTION | RESO | GLIDE: how long the dive takes, 50 ms .. 8 s | TYPE: LP, LP>BP, BP, BP>HP, HP |
 | VCF | CUTOFF 48 Hz .. 9 kHz | RESO: up to a singing peak (it saturates, never runs away) | DRIVE: into a soft clip, warm to torn | TARGET: OFF, LAYER, KEYS, MIX |
 | FUNCTION | RISE 2 ms .. 4 s | FALL 5 ms .. 5 s | CURVE: LOG, LIN, EXP | DEPTH: how far it opens the VCF, up to 5 octaves |
 | SEQ A | STEP 1..3: each step moves the cutoff, -18 .. +18 semitones | | | RATCH: x1 .. x4 retriggers in a step |
@@ -198,7 +200,7 @@ rise as sparks where they were panned; the keys' voices stand as columns of ligh
 is the output level (white when the limiter works). On PERFORM the whole screen under the header is the world's scene: its own particles, moving as the world moves:
 AURORA curtains of light, HALCYON calm motes, CATHEDRAL dust in shafts of light, TUNDRA snow, MONSOON rain and
 its splashes, EMBER embers going up, NEBULA gas turning about a heart, ABYSS glowing plankton, VOID dust falling
-into the dark, RAGA a mandala turning, OCHRE sand on the wind, LOTUS petals drifting down, NOCTURNE fireflies. The
+into the dark, RAGA a mandala turning, OCHRE sand on the wind, LOTUS petals drifting down, NOCTURNE fireflies, RAGNAROK ash falling, and lightning on each braam and hit. The
 sound drives them: each of the world's notes bursts out where it sounds, your keys send sparks up from their
 columns, the arc's intensity thickens them and lights the horizon, FREEZE stops them in the air, TAPE slows or
 speeds them, the dive dims them. The drones are ribbons across it, and the arc of the last minute is the land

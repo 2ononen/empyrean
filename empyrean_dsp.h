@@ -30,14 +30,14 @@ enum {
 };
 
 enum { ENG_PAD, ENG_GLASS, ENG_CHOIR, ENG_BOWED, ENG_PLUCK, ENG_TINES,
-       ENG_VIOLIN, ENG_SITAR, ENG_SAX, ENG_DIDGE, ENG_BOWL, ENG_HANDPAN, ENG_SHAKU, ENG_KALIMBA,
+       ENG_VIOLIN, ENG_SITAR, ENG_SAX, ENG_DIDGE, ENG_BOWL, ENG_HANDPAN, ENG_SHAKU, ENG_KALIMBA, ENG_GROWL,
        NENGINES, ENG_BOOM = NENGINES, ENG_BRAAM };
 enum { TX_WIND, TX_RAIN, TX_EMBER, TX_AIR, TX_SEA, TX_DEEP, NTEXTURES };
 enum { TG_OFF, TG_LAYER, TG_KEYS, TG_MIX, NTARGETS };   /* what the VCF acts on (P_VTARGET / 32) */
 extern const char *const TARGET_NAME[NTARGETS];
 extern const char *const DIV_NAME[5];
 
-#define NWORLDS 13
+#define NWORLDS 14
 
 typedef struct {
     const char *name;
@@ -101,6 +101,7 @@ typedef struct {
     uint8_t arc_stage;           /* the world's arc: 0 CALM 1 RISING 2 PEAK 3 FADING */
     float intensity;             /* 0..1 along the arc */
     uint32_t ev_count;           /* events started */
+    uint32_t hits;               /* the score's booms and braams, counted (the screen's lightning) */
     int8_t ev_note[VIZ_EV];
     float ev_pan[VIZ_EV];
     uint32_t ev_seq[VIZ_EV];
@@ -109,6 +110,7 @@ typedef struct {
     float key_env[8];
     uint32_t samples;
     float tape;                  /* the tape's offset now, semitones (it glides) */
+    float dive_hz;               /* the dive's cutoff now (the LFO moves it) */
     /* for the pages' pictures */
     float fn;                    /* the FUNCTION's level, 0..1 */
     uint8_t fn_stage;            /* 0 rest 1 rise 2 fall */

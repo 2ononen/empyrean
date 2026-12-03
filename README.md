@@ -1,8 +1,8 @@
 # EMPYREAN — generative ambient worlds for the M-VAVE FM-1
 
-Alternative firmware for the M-VAVE FM-1. Thirteen ambient **worlds** play by themselves: evolving drones, a sub, a
+Alternative firmware for the M-VAVE FM-1. Fourteen ambient **worlds** play by themselves: evolving drones, a sub, a
 texture (wind, rain, embers, singing air, sea, deep rumble) and generative events (bells, plucks, swells,
-cinematic hits) in the world's mode. The keys play one of fourteen engines over it (from pad, glass and choir to violin, sitar, saxophone, didgeridoo, singing bowl, handpan, shakuhachi and kalimba), with velocity and pressure,
+cinematic hits) in the world's mode. The keys play one of fifteen engines over it (from pad, glass and choir to violin, sitar, saxophone, didgeridoo, singing bowl, handpan, shakuhachi, kalimba and a dubstep GROWL bass), with velocity and pressure,
 optionally locked to the world's scale and chord, or through the **BLOOM** generative arpeggiator. Everything
 runs through a chorus, a ping-pong tape delay and a shimmer FDN reverb with freeze.
 

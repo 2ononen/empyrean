@@ -3,7 +3,7 @@
 /* EMPYREAN — generative ambient worlds for the M-VAVE FM-1 (an fm1-base app)
  *
  * The panel:
- *   PRESET          the world (thirteen; each keeps its own knobs)    ALGO     the engine on the keys
+ *   PRESET          the world (fourteen; each keeps its own knobs)    ALGO     the engine on the keys
  *   SELECT          TAPE: the world's speed, pitch and time together  K1..K4   the page's four parameters
  *   HOME  PERFORM   evolve, density, bright, space                    EDIT     VOICE   engine, tone, character, level
  *   ENV   ENVELOPE  attack, decay, sustain, release                   LFO      MOTION  drift, motion, rate, width
@@ -23,7 +23,7 @@
 #include "dsp/empyrean_dsp.h"
 
 #define SET_MAGIC 0x454D5031u            /* "EMP1" */
-#define SET_VERSION 5u               /* (2: GRAIN's knobs; 3: FILTER's; 4: thirteen worlds, 14 engines; 5: the modulation) */
+#define SET_VERSION 6u               /* (2: GRAIN; 3: FILTER; 4: 13 worlds, 14 engines; 5: the modulation; 6: RAGNAROK, GROWL) */
 typedef struct {
     uint32_t magic;
     uint8_t version, world, lock, bloom;
@@ -55,7 +55,7 @@ static const uint8_t PAGE_BTN[NPAGES] = {B_HOME, B_EDIT, B_ENV, B_LFO, B_FX, B_F
 static const uint8_t SKY_RGB[NWORLDS][3] = {
     {90, 230, 200}, {120, 220, 150}, {255, 190, 110}, {200, 215, 235}, {90, 190, 255},
     {255, 140, 60}, {190, 140, 255}, {80, 120, 255}, {255, 70, 60}, {255, 175, 70}, {235, 110, 55}, {150, 230, 195},
-    {120, 150, 255}};
+    {120, 150, 255}, {255, 95, 40}};
 
 static struct {
     uint8_t page;
@@ -199,6 +199,12 @@ static void value_text(uint32_t p, uint32_t v, char *b)
         break;
     case P_ENGINE:
         text_cat(b, ENGINE_NAME[v % NENGINES]);
+        break;
+    case P_CHAR:                         /* the GROWL's CHAR: its wobble, a division of the beat */
+        if (set.p[set.world][P_ENGINE] == ENG_GROWL) {
+            text_cat(b, DIV_NAME[(uint32_t)(x * 4.99f)]);
+        } else
+            int_text((int32_t)(x * 100.0f + 0.5f), b);
         break;
     case P_EVOLVE:
         secs_text(48.0f * fm_exp2f(-3.6f * x), b);
@@ -1181,7 +1187,7 @@ static void draw_picture(void)
         break;
     }
     case PG_FILTER: {                        /* the dive's response, sliding to where it is */
-        float d = dsp_viz.dive, fc = fm_exp2f(14.3f - (14.3f - (5.9f + 7.65f * pv_ui(P_FCUT))) * d);
+        float d = dsp_viz.dive, fc = d > 0.0f ? dsp_viz.dive_hz : 20000.0f;   /* (the LFO moves it) */
         draw_response(fc, 0.6f + 9.0f * pv_ui(P_FRES) * pv_ui(P_FRES) * d + 0.1f, pv_ui(P_FTYPE) * d, d, C_HI, sc);
         break;
     }
@@ -1272,6 +1278,7 @@ static const pstyle_t PSTYLE[NWORLDS] = {
     /* OCHRE */ {MV_FLOW, SP_LEFT, SH_DOT, 26, 1, 7, 0, 100, 16, 90},        /* sand on the wind */
     /* LOTUS */ {MV_FLOW, SP_TOP, SH_PETAL, 5, 6, 8, 0, 160, 2, 120},        /* petals drifting down */
     /* NOCTURNE */ {MV_FLOW, SP_ALL, SH_TWINKLE, 0, 0, 12, 0, 70, 7, 170},   /* fireflies */
+    /* RAGNAROK */ {MV_FLOW, SP_TOP, SH_DOT, -9, 10, 12, 0, 110, 18, 25},     /* ash falling; lightning on the hits */
 };
 static struct {
     float x, y, vx, vy, age, life, ph;
@@ -1281,7 +1288,11 @@ static struct {
     uint32_t rng, ev_seen[VIZ_EV], last_t;
     float carry, key_carry[8];
     uint32_t world;
+    uint32_t hits_seen, bolt_at;       /* RAGNAROK's lightning: on each of the score's booms and braams */
+    int16_t bolt_x[14], bolt_y[14];
+    uint8_t bolt_n;
 } scn;
+#define W_STORM 13u                    /* (the world with lightning) */
 
 static float srand01(void)
 {
@@ -1372,6 +1383,21 @@ static void scene_step(float dt)
     while (scn.carry >= 1.0f) {
         scn.carry -= 1.0f;
         mote_spawn(st);
+    }
+    if (dsp_viz.hits != scn.hits_seen) {     /* a hit: in the storm world, lightning */
+        scn.hits_seen = dsp_viz.hits;
+        if (dsp_viz.world == W_STORM && !dsp_ctl.freeze) {
+            float x = 30.0f + 180.0f * srand01(), y = -2.0f;
+            uint32_t k, n = 8u + (scn.rng % 6u);
+            for (k = 0; k < n; k++) {
+                scn.bolt_x[k] = (int16_t)x;
+                scn.bolt_y[k] = (int16_t)y;
+                x += (srand01() - 0.5f) * 26.0f;
+                y += 6.0f + 9.0f * srand01();
+            }
+            scn.bolt_n = (uint8_t)n;
+            scn.bolt_at = now;
+        }
     }
     /* the world's events: a burst where each sounds */
     for (i = 0; i < VIZ_EV; i++)
@@ -1465,6 +1491,10 @@ static void draw_scene(uint32_t strip)
     }
     cv_begin(240, SCENE_H / 2, C_BLACK);
     cv_oy = -(int32_t)strip * (SCENE_H / 2);
+    if (w == W_STORM && scn.bolt_n && now - scn.bolt_at < 420u) {   /* the sky lit by it, fading */
+        float fl = 1.0f - (float)(now - scn.bolt_at) * (1.0f / 420.0f);
+        cv_rect(0, (int32_t)strip * (SCENE_H / 2), 240, SCENE_H / 2, sky_col(w, 0.16f * fl * fl));
+    }
     {                                        /* a glow along the horizon, as the arc rises; CATHEDRAL's shafts */
         int32_t y, y0 = (int32_t)strip * (SCENE_H / 2);
         float g = (0.05f + 0.14f * dsp_viz.intensity) * atm, sb[3];
@@ -1590,6 +1620,16 @@ static void draw_scene(uint32_t strip)
                 cv_pset(x, y + 1, cd);
             }
             break;
+        }
+    }
+    if (w == W_STORM && scn.bolt_n && now - scn.bolt_at < 420u &&      /* the bolt: it flickers, then is gone */
+        ((now - scn.bolt_at) < 90u || ((now - scn.bolt_at) / 60u & 1u) == 0u)) {
+        uint32_t k;
+        for (k = 1; k < scn.bolt_n; k++) {
+            glow_line(scn.bolt_x[k - 1], scn.bolt_y[k - 1], scn.bolt_x[k], scn.bolt_y[k], C_WHITE, sky_col(w, 0.6f));
+            if (k == scn.bolt_n / 2u)        /* a branch */
+                cv_line(scn.bolt_x[k], scn.bolt_y[k], scn.bolt_x[k] + (scn.bolt_x[k] & 1 ? 14 : -14),
+                        scn.bolt_y[k] + 16, sky_col(w, 0.8f));
         }
     }
     if (strip == 1u) {                       /* the output level, a hairline along the very foot */

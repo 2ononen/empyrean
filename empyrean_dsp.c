@@ -33,7 +33,7 @@
 
 /* ======================================================================= worlds === */
 const char *const ENGINE_NAME[NENGINES + 2] = {"PAD", "GLASS", "CHOIR", "BOWED", "PLUCK", "TINES", "VIOLIN", "SITAR", "SAX",
-                                                "DIDGE", "BOWL", "HANDPAN", "SHAKU", "KALIMBA", "BOOM", "BRAAM"};
+                                                "DIDGE", "BOWL", "HANDPAN", "SHAKU", "KALIMBA", "GROWL", "BOOM", "BRAAM"};
 const char *const ARC_NAME[4] = {"CALM", "RISING", "PEAK", "FADING"};
 const char *const TARGET_NAME[NTARGETS] = {"OFF", "LAYER", "KEYS", "MIX"};
 const char *const DIV_NAME[5] = {"1/2", "1/4", "1/8", "1/8T", "1/16"};
@@ -84,6 +84,11 @@ const world_t WORLDS[NWORLDS] = {
     {"NOCTURNE", "DORIAN", 7, {0, 2, 3, 5, 7, 9, 10}, 41, {0, 2, 6, 8}, {10, 6, 4, 7, 6, 3, 4}, 41, 65, 35, TX_RAIN,
      ENG_TINES, 60, 84, 45, 30, 0, 25, {5, -2}, 2,
      {45, 27, 50, 90, ENG_SAX, 55, 45, 95, 30, 90, 100, 75, 25, 35, 30, 100, 15, 60, 90, 55, 90, 70, 50, 50, 93, 102, 42, 58, 55, 40, 70, 80, 20, 70, 40, 30, 45, 45, 60, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 18, 64, 50, 70}},
+    /* RAGNAROK: the end of the world, E Phrygian, fire; gritty drones, bells tolling far off, a dark choir's theme,
+     * braams and risers at the peak, the GROWL wobbling on the keys and, at some peaks, on its own */
+    {"RAGNAROK", "PHRYGIAN", 7, {0, 1, 3, 5, 7, 8, 10}, 40, {0, 4, 7, 8}, {12, 8, 2, 5, 3, 6, 2}, 28, 52, 118, TX_EMBER,
+     ENG_BOWL, 52, 70, 40, 64, 110, 18, {1, 6}, 3,
+     {40, 16, 45, 95, ENG_GROWL, 70, 64, 100, 2, 90, 115, 35, 40, 60, 30, 70, 8, 35, 70, 55, 120, 95, 15, 95, 122, 95, 28, 118, 35, 50, 100, 60, 45, 80, 70, 110, 40, 70, 90, 0, 55, 70, 45, 0, 8, 60, 64, 70, 20, 100, 60, 30, 0, 64, 127, 20, 30, 64, 50, 70}},
 };
 
 /* ====================================================================== shared === */
@@ -215,6 +220,7 @@ static const score_t SCORE[NWORLDS] = {
     {160, 320, 20, ENG_DIDGE, 46, 28, 65, 30, 40, ENG_KALIMBA, 0},   /* OCHRE     */
     {200, 400, 60, ENG_HANDPAN, 60, 57, 70, 0, 30, ENG_SHAKU, 0},    /* LOTUS     */
     {160, 320, 40, ENG_TINES, 58, 55, 55, 0, 40, ENG_VIOLIN, 0},     /* NOCTURNE  */
+    {120, 240, 25, ENG_GROWL, 70, 52, 80, 127, 110, ENG_CHOIR, 0},   /* RAGNAROK: the growl at the peak */
 };
 
 #define THEME_N 7
@@ -261,6 +267,7 @@ static const variant_t VARIANT[NWORLDS] = {
     {"SUSPENDED", {0, 2, 5, 7, 10, 0, 0}, TX_DEEP},    /* OCHRE     */
     {"HIRAJOSHI", {0, 2, 3, 7, 8, 0, 0}, TX_SEA},      /* LOTUS     */
     {"AEOLIAN", {0, 2, 3, 5, 7, 8, 10}, TX_AIR},       /* NOCTURNE  */
+    {"LOCRIAN", {0, 1, 3, 5, 6, 8, 10}, TX_DEEP},      /* RAGNAROK  */
 };
 static const uint8_t *cur_scale;      /* the mode sounding now (the world's own, or its variant's) */
 static uint8_t cur_texture, cur_variant, want_variant = 0;
@@ -400,7 +407,7 @@ static struct {
     int stage;
     float fn;
     float lay_note, lay_tgt, lay_ph[3];
-    float beat_ph;
+    float beat_ph, bar_ph;            /* where in the beat, in the bar of four (the GROWL's wobble rides it) */
 } md;
 static float bus_l[2][CB];
 static float pk_d, pk_t, pk_e, pk_s, pk_dl[2], pk_rev, pk_gr;   /* peaks for the pictures, per render */
@@ -439,6 +446,9 @@ static void mod_step(float dt)
     md.beat_ph += dt / beat;
     if (md.beat_ph >= 1.0f)
         md.beat_ph -= 1.0f;
+    md.bar_ph += dt / (beat * 4.0f);
+    if (md.bar_ph >= 1.0f)
+        md.bar_ph -= 1.0f;
     dsp_viz.beat = md.beat_ph;
     /* SEQ B: half speed; its step picks the layer's note and the accent */
     md.phB += dt;
@@ -609,13 +619,14 @@ static const float WORLD_TRIM[NWORLDS] = {   /* measured: each world's atmospher
     0.8710f /* -1.2 dB */,
     1.0715f /* +0.6 dB */,
     0.9661f /* -0.3 dB */,
-    0.8128f /* -1.8 dB */,
+    0.8035f /* -1.9 dB */,
     0.5623f /* -5.0 dB */,
     0.4898f /* -6.2 dB */,
     0.9661f /* -0.3 dB */,
     0.8128f /* -1.8 dB */,
     1.0351f /* +0.3 dB */,
-    0.9772f /* -0.2 dB */
+    0.9772f /* -0.2 dB */,
+    0.5370f /* -5.4 dB */
 };
 static uint8_t world_cur = 255;
 static uint8_t reroll_seen;
@@ -671,6 +682,8 @@ static void voice_start(voice_t *v, int eng, float note, float vel, float tone, 
     v->stage = 0;
     v->note = note;
     v->f = mtof(note);
+    if (eng == ENG_GROWL)              /* (a bass: an octave down) */
+        v->f *= 0.5f;
     v->vel = vel;
     v->press = v->press_s = 0.0f;
     v->tone = tone;
@@ -910,6 +923,8 @@ static void event_note(int32_t note, int eng, float vel, float dur)
     v->pool = 1;
     v->tp = tape_st;
     v->id = -2000;
+    if (eng == ENG_BOOM)
+        dsp_viz.hits++;
     switch (eng) {
     case ENG_PAD:
     case ENG_CHOIR:
@@ -917,6 +932,7 @@ static void event_note(int32_t note, int eng, float vel, float dur)
     case ENG_SAX:
     case ENG_SHAKU:
     case ENG_DIDGE:
+    case ENG_GROWL:
     case ENG_BOWED:                    /* swells */
         env_times(v, 1.5f + 2.5f * frand(), 2.0f, 0.8f, 3.0f + 3.0f * frand());
         v->hold = (int32_t)((dur + 2.0f) * SR);
@@ -1170,6 +1186,7 @@ static int eng_kind(int eng)
     case ENG_SAX:
     case ENG_SHAKU:
     case ENG_DIDGE:
+    case ENG_GROWL:
         return 1;
     case ENG_PLUCK:
     case ENG_SITAR:
@@ -1194,6 +1211,8 @@ static voice_t *score_note(int32_t note, int eng, float vel, float a, float d, f
     v->pool = 1;
     v->tp = tape_st;
     v->id = -3000;
+    if (eng == ENG_BOOM || eng == ENG_BRAAM)
+        dsp_viz.hits++;
     env_times(v, a, d, sus, r);
     v->hold = (int32_t)(hold * SR);
     k = dsp_viz.ev_count % VIZ_EV;
@@ -1748,6 +1767,52 @@ static void voice_render(voice_t *v, float *ol, float *orr, float bright)
         }
         break;
     }
+    case ENG_GROWL: {
+        /* a dubstep bass. Two saws a few cents apart and an FM growl go through a resonant lowpass that wobbles on
+         * the world's tempo (CHAR: 1/2, 1/4, 1/8, 1/8T, 1/16 of the bar's beats, locked to the grid), then into a
+         * hard drive; a vowel's formant (oo .. ah) talks with the wobble; a clean sine holds the low end under it.
+         * TONE: how far the wobble opens, and how dirty. Pressing harder opens it further. */
+        static const float WMUL[5] = {0.5f, 1.0f, 2.0f, 3.0f, 4.0f};
+        float d0 = f * 1.006f * ISR, d1 = f * 0.994f * ISR, i0 = 1.0f / d0, i1 = 1.0f / d1, dsub = f * ISR;
+        float lph, wob, open, fc, drive, idx, mk;
+        int32_t wd = (int32_t)(chr * 4.99f);
+        lph = md.bar_ph * 4.0f * WMUL[wd > 4 ? 4 : wd];
+        lph -= (float)(int32_t)lph;
+        wob = 0.5f - 0.5f * sin_t(lph + 0.25f);         /* 0 on the grid's beat, open between */
+        wob = wob * wob * (3.0f - 2.0f * wob);
+        open = fm_minf(0.15f + 0.85f * tone + 0.35f * ps, 1.0f);
+        fc = f * 1.3f + (90.0f + 4800.0f * open * open) * wob * bright;
+        svf_set(&v->f1, fm_minf(fc, 11000.0f), 1.6f + 2.4f * wob);
+        svf_set(&v->f2, 330.0f + 1150.0f * wob, 5.5f);  /* the vowel */
+        drive = 1.8f + 7.0f * open * open + 2.0f * vel;
+        idx = (0.5f + 3.0f * wob * open) * (1.0f / 6.2832f);   /* (the FM's index, in turns) */
+        mk = 0.3f + 0.7f * wob;
+        for (i = 0; i < CB; i++) {
+            float x, lp, bp, g, vb, c, m;
+            v->vib += dsub;                              /* (the fundamental's phase: the sine, the FM) */
+            if (v->vib >= 1.0f)
+                v->vib -= 1.0f;
+            m = v->vib * 2.0f;
+            m -= (float)(int32_t)m;
+            c = v->vib + idx * sin_t(m);
+            c -= (float)(int32_t)c;
+            if (c < 0.0f)
+                c += 1.0f;
+            x = (saw(&v->ph[0], d0, i0) + saw(&v->ph[1], d1, i1)) * 0.45f + sin_t(c) * 0.55f;
+            lp = svf_run(&v->f1, &v->ic1, &v->ic2, x, &bp);
+            g = fm_clampf(lp * drive, -1.5f, 1.5f);      /* the grit */
+            g = g - g * g * g * (1.0f / 6.75f);
+            svf_run(&v->f2, &v->jc1, &v->jc2, g, &vb);
+            if (!env_step(v))
+                alive = 0;
+            out[i] = ((g * 0.5f + vb * v->f2.k * 0.45f * mk) + sin_t(v->vib) * 0.5f) * v->env * 0.3f;
+        }
+        v->ic1 = fm_flush(v->ic1);
+        v->ic2 = fm_flush(v->ic2);
+        v->jc1 = fm_flush(v->jc1);
+        v->jc2 = fm_flush(v->jc2);
+        break;
+    }
     case ENG_SHAKU: {
         /* bamboo: a near-sine with a little 2nd and 3rd, breath through a band at the note, a chiff, a bend up into it */
         float vib, dt0, b, air = 0.25f + 0.6f * chr + 0.5f * ps;
@@ -2296,8 +2361,12 @@ void dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             if (fm_fabsf(tgt - mf_d) < 1e-4f)
                 mf_d = tgt;
             dsp_viz.dive = mf_d;
-            /* the cutoff glides in octaves: from open (16 kHz) toward CUTOFF (60 Hz .. 12 kHz) as the dive deepens */
-            fc = fm_exp2f(13.97f * (1.0f - mf_d) + (5.9f + 7.65f * sp[P_FCUT]) * mf_d);
+            /* the cutoff glides in octaves: from open (16 kHz) toward CUTOFF (60 Hz .. 12 kHz) as the dive deepens;
+             * there the MOTION LFO sweeps it, MOTION deep (up to +-2.5 octaves), at its RATE */
+            fc = 13.97f * (1.0f - mf_d) + (5.9f + 7.65f * sp[P_FCUT]) * mf_d +
+                 mf_d * sin_t(lfo_ph[0]) * 2.5f * sp[P_MOTION];
+            fc = fm_exp2f(fm_clampf(fc, 5.0f, 14.0f));
+            dsp_viz.dive_hz = fc;
             q = 0.6f + 5.4f * sp[P_FRES] * sp[P_FRES];
             svf_set(&mf_c, fc, q);
             /* TYPE: 0 low-pass .. 0.5 band-pass .. 1 high-pass (the band-pass at unity, by k) */
